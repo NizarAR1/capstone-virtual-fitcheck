@@ -3,10 +3,10 @@
 @section('title', 'Manajemen Pengguna — Virtual FitCheck')
 
 @section('content')
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
     <div>
-        <h1 class="h3 fw-bold mb-1"><i class="bi bi-people-fill text-primary me-2"></i>Manajemen Pengguna</h1>
-        <p class="text-muted mb-0">Kelola profil pengguna dan pantau aktivitas unggahan serta riwayat sesi virtual try-on.</p>
+        <h1 class="h3 fw-bold mb-1" style="letter-spacing: -0.02em;">Manajemen Pengguna</h1>
+        <p class="text-muted small mb-0">Kelola profil pengguna dan pantau aktivitas unggahan serta riwayat try-on.</p>
     </div>
 </div>
 

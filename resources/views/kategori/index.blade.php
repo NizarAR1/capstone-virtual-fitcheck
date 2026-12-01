@@ -4,8 +4,8 @@
 
 @section('content')
 <div class="mb-4">
-    <h1 class="h3 fw-bold mb-1"><i class="bi bi-tags-fill text-primary me-2"></i>Master Kategori Gaya Pakaian</h1>
-    <p class="text-muted mb-0">Kelola daftar kategori gaya untuk pelabelan multi-kategori pada katalog baju marketplace.</p>
+    <h1 class="h3 fw-bold mb-1" style="letter-spacing: -0.02em;">Master Kategori Gaya</h1>
+    <p class="text-muted small mb-0">Kelola daftar kategori gaya untuk pelabelan multi-kategori pada katalog baju.</p>
 </div>
 
 <div class="row g-4">

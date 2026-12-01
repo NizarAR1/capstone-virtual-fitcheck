@@ -3,36 +3,36 @@
 @section('title', 'Katalog Baju Marketplace — Virtual FitCheck')
 
 @section('content')
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
     <div>
-        <h1 class="h3 fw-bold mb-1"><i class="bi bi-bag-heart-fill text-primary me-2"></i>Katalog Baju Marketplace</h1>
-        <p class="text-muted mb-0">Unggah foto pakaian dari marketplace favorit dan kelompokkan dengan banyak kategori gaya.</p>
+        <h1 class="h3 fw-bold mb-1" style="letter-spacing: -0.02em;">Katalog Baju Marketplace</h1>
+        <p class="text-muted small mb-0">Unggah foto pakaian dari marketplace dan kelompokkan berdasarkan kategori gaya.</p>
     </div>
 </div>
 
 <!-- Ringkasan Statistik Katalog (FR-08) -->
 <div class="row g-3 mb-4">
     <div class="col-md-6">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card h-100">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
-                    <div class="text-muted small fw-semibold text-uppercase">Total Baju {{ $selectedMarketplace ? '(' . $selectedMarketplace . ')' : 'Semua Marketplace' }}</div>
-                    <div class="display-6 fw-bold text-primary mt-1">{{ $totalBaju }}</div>
+                    <div class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Total Baju {{ $selectedMarketplace ? '(' . $selectedMarketplace . ')' : 'Semua Marketplace' }}</div>
+                    <div class="display-6 fw-bold text-dark mt-1">{{ $totalBaju }}</div>
                 </div>
-                <div class="rounded-circle bg-primary-subtle text-primary p-3 fs-3">
+                <div class="rounded-4 bg-accent-soft p-3 fs-4">
                     <i class="bi bi-collection"></i>
                 </div>
             </div>
         </div>
     </div>
     <div class="col-md-6">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card h-100">
             <div class="card-body d-flex align-items-center justify-content-between">
                 <div>
-                    <div class="text-muted small fw-semibold text-uppercase">Rata-rata Harga Baju</div>
-                    <div class="display-6 fw-bold text-success mt-1">Rp {{ number_format($rataRataHarga, 0, ',', '.') }}</div>
+                    <div class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Rata-rata Harga Baju</div>
+                    <div class="display-6 fw-bold text-dark mt-1">Rp {{ number_format($rataRataHarga, 0, ',', '.') }}</div>
                 </div>
-                <div class="rounded-circle bg-success-subtle text-success p-3 fs-3">
+                <div class="rounded-4 bg-success-subtle text-success p-3 fs-4">
                     <i class="bi bi-cash-stack"></i>
                 </div>
             </div>
@@ -152,24 +152,24 @@
             <div class="row g-3">
                 @foreach ($pakaianList as $baju)
                     <div class="col-md-6">
-                        <div class="card border-0 shadow-sm h-100 card-hover overflow-hidden">
+                        <div class="card h-100 card-hover overflow-hidden">
                             <img src="{{ asset('storage/' . $baju->gambar_baju) }}" class="garment-thumb" alt="{{ $baju->nama_baju }}">
                             <div class="card-body d-flex flex-column">
                                 <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                                     <h6 class="fw-bold mb-0">{{ $baju->nama_baju }}</h6>
-                                    <span class="badge bg-dark-subtle text-dark">{{ $baju->sumber_marketplace }}</span>
+                                    <span class="badge rounded-pill bg-light text-dark border">{{ $baju->sumber_marketplace }}</span>
                                 </div>
-                                <div class="text-primary fw-bold mb-2">Rp {{ number_format($baju->harga, 0, ',', '.') }}</div>
+                                <div class="text-accent fw-bold mb-2">Rp {{ number_format($baju->harga, 0, ',', '.') }}</div>
 
-                                <div class="mb-2">
+                                <div class="mb-2 d-flex flex-wrap gap-1">
                                     @foreach ($baju->kategori as $kat)
-                                        <span class="badge bg-info-subtle text-info-emphasis">{{ $kat->nama_kategori }}</span>
+                                        <span class="badge bg-accent-soft fw-medium">{{ $kat->nama_kategori }}</span>
                                     @endforeach
                                 </div>
 
                                 <div class="small text-muted mb-3">
                                     Diunggah oleh:
-                                    <a href="{{ route('pengguna.show', $baju->pengguna->id) }}" class="text-decoration-none fw-semibold">
+                                    <a href="{{ route('pengguna.show', $baju->pengguna->id) }}" class="text-decoration-none fw-semibold text-dark">
                                         {{ $baju->pengguna->nama }}
                                     </a>
                                 </div>
@@ -179,7 +179,7 @@
                                         <i class="bi bi-camera me-1"></i> Coba di Studio
                                     </a>
                                     @if ($baju->link_produk)
-                                        <a href="{{ $baju->link_produk }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary" title="Buka Link Produk">
+                                        <a href="{{ $baju->link_produk }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light border" title="Buka Link Produk">
                                             <i class="bi bi-box-arrow-up-right"></i>
                                         </a>
                                     @endif

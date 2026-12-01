@@ -122,6 +122,11 @@ class VirtualFitCheckTest extends TestCase
         Storage::disk('public')->assertExists($sesi->foto_kamera);
         Storage::disk('public')->assertExists($sesi->hasil_ai);
 
+        $this->get('/sesi-coba')
+            ->assertOk()
+            ->assertSee('Hoodie Hitam')
+            ->assertSee('Pas dan nyaman dipakai');
+
         $this->get("/pengguna/{$pengguna->id}")
             ->assertOk()
             ->assertSee('Rafli')
@@ -174,5 +179,99 @@ class VirtualFitCheckTest extends TestCase
         $sesi = SesiCoba::first();
         $this->assertEquals('selesai_ai', $sesi->status);
         Storage::disk('public')->assertExists($sesi->hasil_ai);
+    }
+
+    public function test_sesi_coba_dapat_diperbarui_diunduh_dan_dihapus_beserta_file_storage(): void
+    {
+        Storage::fake('public');
+
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        Storage::disk('public')->put('kamera/test-cam.png', $pngBytes);
+        Storage::disk('public')->put('hasil/test-out.png', $pngBytes);
+
+        $pengguna = Pengguna::create([
+            'nama' => 'Gaza',
+            'email' => 'gaza-crud@example.com',
+            'role' => 'user',
+        ]);
+        $pakaian = Pakaian::create([
+            'pengguna_id' => $pengguna->id,
+            'nama_baju' => 'Jaket Denim',
+            'sumber_marketplace' => 'Shopee',
+            'gambar_baju' => 'baju/jaket.png',
+            'harga' => 250000,
+        ]);
+
+        $sesi = SesiCoba::create([
+            'pengguna_id' => $pengguna->id,
+            'pakaian_id' => $pakaian->id,
+            'foto_kamera' => 'kamera/test-cam.png',
+            'hasil_ai' => 'hasil/test-out.png',
+            'status' => 'selesai_ai',
+            'catatan_kecocokan' => 'Catatan awal',
+        ]);
+
+        // Update catatan kecocokan
+        $this->patch("/sesi-coba/{$sesi->id}", [
+            'catatan_kecocokan' => 'Ukuran L sangat pas di bahu',
+        ])->assertRedirect('/sesi-coba');
+
+        $this->assertDatabaseHas('sesi_coba', [
+            'id' => $sesi->id,
+            'catatan_kecocokan' => 'Ukuran L sangat pas di bahu',
+        ]);
+
+        // Unduh hasil try-on
+        $downloadResponse = $this->get("/sesi-coba/{$sesi->id}/download");
+        $downloadResponse->assertOk();
+        $this->assertStringContainsString(
+            'virtual-fitcheck-sesi-' . $sesi->id . '.png',
+            (string) $downloadResponse->headers->get('content-disposition')
+        );
+
+        // Hapus riwayat & verifikasi file gambar ikut terhapus
+        $this->delete("/sesi-coba/{$sesi->id}")
+            ->assertRedirect('/sesi-coba');
+
+        $this->assertDatabaseMissing('sesi_coba', ['id' => $sesi->id]);
+        Storage::disk('public')->assertMissing('kamera/test-cam.png');
+        Storage::disk('public')->assertMissing('hasil/test-out.png');
+    }
+
+    public function test_sesi_coba_mode_fallback_manual_tidak_memanggil_replicate(): void
+    {
+        Storage::fake('public');
+        Http::fake();
+        config(['services.replicate.token' => 'token-aktif-123']);
+
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        Storage::disk('public')->put('baju/kemeja.png', $pngBytes);
+
+        $pengguna = Pengguna::create([
+            'nama' => 'Tester',
+            'email' => 'tester-fallback@example.com',
+            'role' => 'user',
+        ]);
+        $pakaian = Pakaian::create([
+            'pengguna_id' => $pengguna->id,
+            'nama_baju' => 'Kemeja Linen',
+            'sumber_marketplace' => 'TikTok Shop',
+            'gambar_baju' => 'baju/kemeja.png',
+            'harga' => 135000,
+        ]);
+
+        $dummyPngBase64 = 'data:image/png;base64,' . base64_encode($pngBytes);
+
+        $this->post('/sesi-coba', [
+            'pengguna_id' => $pengguna->id,
+            'pakaian_id' => $pakaian->id,
+            'foto_kamera_base64' => $dummyPngBase64,
+            'hasil_canvas_base64' => $dummyPngBase64,
+            'render_mode' => 'fallback',
+        ])->assertRedirect('/sesi-coba');
+
+        Http::assertNothingSent();
+        $sesi = SesiCoba::first();
+        $this->assertEquals('selesai_fallback', $sesi->status);
     }
 }

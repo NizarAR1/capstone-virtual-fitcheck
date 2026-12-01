@@ -1,8 +1,8 @@
 # Virtual FitCheck — AI Virtual Try-On Pakaian Marketplace
 
-> **Status Proyek:** 🚧 **In Progress (Dalam Pengembangan)**  
+> **Status Proyek:** 🚧 **Dalam Tahap Pengembangan (In Progress)**  
 > **Fase 1 (MVP Inti):** Selesai & terverifikasi lokal  
-> **Fase 2 (Peningkatan Produk & Kolaborasi Git):** Sedang berjalan
+> **Fase 2 (Peningkatan UX Studio, CRUD & Kolaborasi Git):** Sedang berjalan
 
 **Virtual FitCheck** adalah aplikasi web Virtual Try-On berbasis **Laravel 12**, **MySQL (XAMPP)**, **Blade + Bootstrap 5**, **HTML5 Camera API**, dan **Replicate IDM-VTON API** (dilengkapi mode *fallback* Canvas 2D lokal) untuk membantu pembeli mencocokkan pakaian dari berbagai marketplace (*Shopee, Tokopedia, TikTok Shop, Lazada*) sebelum membeli.
 
@@ -20,14 +20,15 @@
 
 ---
 
-## Fitur yang Sudah Tersedia (Fase 1 MVP)
+## Fitur yang Sudah Tersedia
 
 1. **Studio Kamera & AI Virtual Try-On (`/`, `/sesi-coba`)**
    - Akses kamera langsung di browser (`navigator.mediaDevices.getUserMedia`) dengan kontrol nyalakan/matikan dan mode cermin (*mirror*).
-   - Alternatif unggah foto tubuh sementara apabila perangkat demo tidak memiliki webcam.
-   - Pratinjau overlay pakaian real-time dengan kontrol ukuran, posisi horizontal/vertikal, serta sakelar **Auto-Blend (`multiply`)**.
-   - Integrasi **Replicate IDM-VTON API** (aktif otomatis jika `REPLICATE_API_TOKEN` diisi di `.env`), dengan *fallback* otomatis ke komposisi **Canvas 2D lokal**.
-   - Tabel riwayat sesi try-on lengkap dengan tautan profil, badge kategori, thumbnail foto kamera asli, hasil try-on, status mode, dan catatan kecocokan.
+   - Alternatif unggah foto tubuh dari galeri (termasuk *drag & drop* ke layar studio) atau menggunakan foto profil pengguna yang tersimpan.
+   - Pratinjau overlay pakaian real-time: bisa digeser langsung di layar maupun diatur lewat slider ukuran, posisi X/Y, serta sakelar **Auto-Blend (`multiply`)**.
+   - Integrasi **Replicate IDM-VTON API** (aktif otomatis jika `REPLICATE_API_TOKEN` diisi di `.env`, dengan pemetaan kategori otomatis dan opsi *fallback* Canvas 2D cepat) beserta indikator loading saat proses render berlangsung.
+   - Perbandingan visual **Before–After** interaktif di pratinjau studio dan modal lookbook riwayat.
+   - Lookbook riwayat sesi try-on lengkap dengan fitur **Unduh Hasil** (`GET /sesi-coba/{id}/download`), **Edit Catatan** (`PATCH /sesi-coba/{id}`), dan **Hapus Riwayat** (`DELETE /sesi-coba/{id}`) beserta pembersihan otomatis file gambar di storage publik.
 
 2. **Katalog Baju Marketplace (`/pakaian`)**
    - Unggah foto baju (`png`, `jpg`, `jpeg`, `webp`, maks 4 MB) ke `storage/app/public/baju`.
@@ -44,13 +45,30 @@
 
 ---
 
-## Roadmap Lanjutan (Fase 2 — Masih Progress)
+## Roadmap & Progres Pengembangan (Fase 2)
 
-- [ ] **CRUD Lengkap (Update & Delete):** Fitur ubah dan hapus pada data pakaian, kategori, pengguna, dan riwayat sesi coba beserta pembersihan file lama di storage.
+- [x] **UX Studio, Before–After & Unduh Hasil:** Overlay loading render AI, geser baju langsung di viewport, slider *Before–After*, dan unduh hasil try-on.
+- [x] **Update & Delete Riwayat Sesi Coba:** Edit catatan kecocokan dan hapus riwayat beserta pembersihan file lama di storage.
+- [x] **Penyempurnaan UI/UX & Responsif Mobile:** Tampilan studio bersih, strip pilih baju visual, dan lookbook card responsif.
+- [ ] **CRUD Lengkap Modul Lain (Update & Delete):** Fitur ubah dan hapus pada data pakaian, kategori, dan pengguna.
 - [ ] **Autentikasi & Otorisasi:** Sistem Login & Register agar tiap pengguna hanya dapat mengelola katalog dan riwayat miliknya sendiri.
-- [ ] **Pengalaman AI Try-On Penuh:** Aktivasi token live `REPLICATE_API_TOKEN`, tombol unduh hasil try-on, dan perbandingan visual *Before–After*.
-- [ ] **Optimasi UI/UX Mobile:** Penyempurnaan tata letak responsif pada perangkat smartphone.
-- [ ] **Kolaborasi GitHub:** Sinkronisasi PR antar branch (`latihan-nizar`, `latihan-rafli`, `latihan-gazash`) ke `main`.
+- [ ] **Pengujian Live Token AI:** Pengujian end-to-end dengan `REPLICATE_API_TOKEN` aktif pada environment demo.
+- [ ] **Kolaborasi GitHub:** Sinkronisasi Pull Request antar branch (`latihan-nizar`, `latihan-rafli`, `latihan-gazash`) ke `main`.
+
+---
+
+## Daftar Endpoint Utama (`routes/web.php`)
+
+| Method | Endpoint | Fungsi |
+| :--- | :--- | :--- |
+| `GET` | `/` , `/sesi-coba` | Studio Virtual Try-On & Lookbook Riwayat |
+| `POST` | `/sesi-coba` | Proses render AI / Canvas 2D fallback & simpan sesi |
+| `GET` | `/sesi-coba/{sesiCoba}/download` | Unduh gambar hasil try-on |
+| `PATCH` | `/sesi-coba/{sesiCoba}` | Perbarui catatan kecocokan sesi |
+| `DELETE` | `/sesi-coba/{sesiCoba}` | Hapus sesi try-on & file gambar di storage |
+| `GET` / `POST` | `/pakaian` | Katalog baju marketplace, filter & unggah baju |
+| `GET` / `POST` | `/kategori` | Daftar master kategori & tambah kategori |
+| `GET` / `POST` | `/pengguna`, `/pengguna/{id}` | Daftar pengguna, detail riwayat relasi & tambah pengguna |
 
 ---
 

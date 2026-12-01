@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SesiCobaController extends Controller
 {
@@ -50,6 +51,7 @@ class SesiCobaController extends Controller
             'foto_kamera_base64' => ['required', 'string'],
             'hasil_canvas_base64' => ['nullable', 'string'],
             'catatan_kecocokan' => ['nullable', 'string', 'max:1000'],
+            'render_mode' => ['nullable', 'in:auto,fallback'],
         ], [
             'pengguna_id.required' => 'Pilih pengguna yang melakukan sesi coba.',
             'pakaian_id.required' => 'Pilih pakaian yang akan dicoba.',
@@ -64,13 +66,14 @@ class SesiCobaController extends Controller
         }
 
         $pakaian = Pakaian::with('kategori')->findOrFail($validated['pakaian_id']);
-        $replicateToken = (string) config('services.replicate.token');
+        $replicateToken = trim((string) config('services.replicate.token'));
+        $renderMode = $validated['render_mode'] ?? 'auto';
 
         $hasilPath = null;
         $status = 'selesai_fallback';
         $flashMessage = 'Sesi try-on berhasil disimpan menggunakan mode pratinjau Canvas 2D lokal.';
 
-        if ($replicateToken !== '') {
+        if ($replicateToken !== '' && $renderMode === 'auto') {
             $aiResultPath = $this->renderWithReplicate(
                 $replicateToken,
                 $kameraPath,
@@ -106,11 +109,77 @@ class SesiCobaController extends Controller
     }
 
     /**
+     * Fase 2: Memperbarui catatan kecocokan pada riwayat sesi try-on.
+     */
+    public function update(Request $request, SesiCoba $sesiCoba): RedirectResponse
+    {
+        $validated = $request->validate([
+            'catatan_kecocokan' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'catatan_kecocokan.max' => 'Catatan kecocokan maksimal 1000 karakter.',
+        ]);
+
+        $sesiCoba->update([
+            'catatan_kecocokan' => $validated['catatan_kecocokan'] ?? null,
+        ]);
+
+        return redirect()
+            ->route('sesi-coba.index')
+            ->with('success', 'Catatan kecocokan sesi try-on berhasil diperbarui.');
+    }
+
+    /**
+     * Fase 2: Mengunduh foto hasil try-on (atau foto kamera jika hasil belum tersedia).
+     */
+    public function download(SesiCoba $sesiCoba): StreamedResponse|RedirectResponse
+    {
+        $targetPath = $sesiCoba->hasil_ai ?: $sesiCoba->foto_kamera;
+
+        if (!$targetPath || !Storage::disk('public')->exists($targetPath)) {
+            return redirect()
+                ->route('sesi-coba.index')
+                ->with('error', 'File gambar hasil try-on tidak ditemukan di penyimpanan.');
+        }
+
+        $extension = pathinfo($targetPath, PATHINFO_EXTENSION) ?: 'png';
+        $filename = 'virtual-fitcheck-sesi-' . $sesiCoba->id . '.' . $extension;
+
+        return Storage::disk('public')->download($targetPath, $filename);
+    }
+
+    /**
+     * Fase 2: Menghapus riwayat sesi try-on beserta pembersihan file gambar di storage publik.
+     */
+    public function destroy(SesiCoba $sesiCoba): RedirectResponse
+    {
+        $paths = array_unique(array_filter([
+            $sesiCoba->foto_kamera,
+            $sesiCoba->hasil_ai,
+        ]));
+
+        foreach ($paths as $path) {
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
+        }
+
+        $sesiCoba->delete();
+
+        return redirect()
+            ->route('sesi-coba.index')
+            ->with('success', 'Riwayat sesi try-on dan file gambar terkait berhasil dihapus.');
+    }
+
+    /**
      * Memanggil Replicate IDM-VTON API dan melakukan polling hingga selesai.
      */
     private function renderWithReplicate(string $token, string $kameraPath, Pakaian $pakaian): ?string
     {
         try {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(120);
+            }
+
             $humanBytes = Storage::disk('public')->get($kameraPath);
             $garmentPath = $pakaian->gambar_baju;
 
@@ -124,9 +193,14 @@ class SesiCobaController extends Controller
                 return null;
             }
 
+            $humanMime = Storage::disk('public')->mimeType($kameraPath) ?: 'image/png';
             $garmentBytes = Storage::disk('public')->get($garmentPath);
-            $humanDataUri = 'data:image/png;base64,' . base64_encode($humanBytes);
+            $humanDataUri = "data:{$humanMime};base64," . base64_encode($humanBytes);
             $garmentDataUri = "data:{$garmentMime};base64," . base64_encode($garmentBytes);
+
+            $kategoriText = $pakaian->kategori->pluck('nama_kategori')->implode(', ');
+            $garmentDescription = trim($pakaian->nama_baju . ($kategoriText !== '' ? " ({$kategoriText})" : ''));
+            $garmentCategory = $this->resolveIdmVtonCategory($garmentDescription);
 
             $response = Http::withToken($token)
                 ->timeout(20)
@@ -135,13 +209,16 @@ class SesiCobaController extends Controller
                     'input' => [
                         'human_img' => $humanDataUri,
                         'garm_img' => $garmentDataUri,
-                        'garment_des' => $pakaian->nama_baju,
-                        'category' => 'upper_body',
+                        'garment_des' => $garmentDescription,
+                        'category' => $garmentCategory,
                     ],
                 ]);
 
             if (!$response->successful()) {
-                Log::warning('Replicate prediction creation failed', ['status' => $response->status()]);
+                Log::warning('Replicate prediction creation failed', [
+                    'status' => $response->status(),
+                    'body' => Str::limit($response->body(), 300),
+                ]);
                 return null;
             }
 
@@ -151,7 +228,7 @@ class SesiCobaController extends Controller
                 return null;
             }
 
-            $maxAttempts = 15;
+            $maxAttempts = 25;
             for ($i = 0; $i < $maxAttempts; $i++) {
                 $status = $prediction['status'] ?? '';
                 if ($status === 'succeeded') {
@@ -164,6 +241,10 @@ class SesiCobaController extends Controller
                 }
 
                 if (in_array($status, ['failed', 'canceled'], true)) {
+                    Log::warning('Replicate prediction ended without success', [
+                        'status' => $status,
+                        'error' => $prediction['error'] ?? null,
+                    ]);
                     return null;
                 }
 
@@ -179,6 +260,24 @@ class SesiCobaController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Menentukan kategori garmin IDM-VTON berdasarkan deskripsi baju & kategorinya.
+     */
+    private function resolveIdmVtonCategory(string $description): string
+    {
+        $lower = Str::lower($description);
+
+        if (Str::contains($lower, ['celana', 'rok', 'jeans', 'chino', 'pants', 'skirt', 'trousers'])) {
+            return 'lower_body';
+        }
+
+        if (Str::contains($lower, ['dress', 'gamis', 'gaun', 'terusan', 'jumpsuit'])) {
+            return 'dresses';
+        }
+
+        return 'upper_body';
     }
 
     private function saveBase64Image(string $dataUrl, string $folder): ?string

@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [SesiCobaController::class, 'index'])->name('home');
 Route::get('/sesi-coba', [SesiCobaController::class, 'index'])->name('sesi-coba.index');
 Route::post('/sesi-coba', [SesiCobaController::class, 'store'])->name('sesi-coba.store');
+Route::get('/sesi-coba/{sesiCoba}/download', [SesiCobaController::class, 'download'])->name('sesi-coba.download');
+Route::patch('/sesi-coba/{sesiCoba}', [SesiCobaController::class, 'update'])->name('sesi-coba.update');
+Route::delete('/sesi-coba/{sesiCoba}', [SesiCobaController::class, 'destroy'])->name('sesi-coba.destroy');
 
 // Katalog Baju Marketplace
 Route::get('/pakaian', [PakaianController::class, 'index'])->name('pakaian.index');

@@ -1,5 +1,6 @@
 # Virtual FitCheck — AI Virtual Try-On Pakaian Marketplace
 
+> **Repository:** https://github.com/NizarAR1/project-capstone-mau-tehko  
 > **Status Proyek:** 🚧 **Dalam Tahap Pengembangan (In Progress)**  
 > **Fase 1 (MVP Inti):** Selesai & terverifikasi lokal  
 > **Fase 2 (Peningkatan UX Studio, CRUD & Kolaborasi Git):** Sedang berjalan
@@ -86,7 +87,9 @@ Aplikasi menggunakan 5 tabel utama (skema DBML tersedia di [docs/erd.dbml](docs/
 ## Panduan Menjalankan di Lokal (XAMPP)
 
 ```bash
-# 1. Install dependensi
+# 1. Clone repository & install dependensi
+git clone https://github.com/NizarAR1/project-capstone-mau-tehko.git
+cd project-capstone-mau-tehko
 composer install
 
 # 2. Siapkan environment

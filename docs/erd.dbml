@@ -1,0 +1,48 @@
+Table pengguna {
+  id bigint [pk, increment]
+  nama varchar
+  email varchar [unique]
+  foto_tubuh varchar [null]
+  role varchar [default: 'user']
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table pakaian {
+  id bigint [pk, increment]
+  pengguna_id bigint [ref: > pengguna.id]
+  nama_baju varchar
+  sumber_marketplace varchar
+  link_produk varchar [null]
+  gambar_baju varchar
+  harga int [default: 0]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table kategori {
+  id bigint [pk, increment]
+  nama_kategori varchar
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table pakaian_kategori {
+  pakaian_id bigint [ref: > pakaian.id]
+  kategori_id bigint [ref: > kategori.id]
+  indexes {
+    (pakaian_id, kategori_id) [pk]
+  }
+}
+
+Table sesi_coba {
+  id bigint [pk, increment]
+  pengguna_id bigint [ref: > pengguna.id]
+  pakaian_id bigint [ref: > pakaian.id]
+  foto_kamera varchar
+  hasil_ai varchar [null]
+  status varchar [default: 'menunggu']
+  catatan_kecocokan text [null]
+  created_at timestamp
+  updated_at timestamp
+}

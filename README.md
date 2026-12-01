@@ -1,59 +1,94 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Virtual FitCheck — AI Virtual Try-On Pakaian Marketplace
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+> **Status Proyek:** 🚧 **In Progress (Dalam Pengembangan)**  
+> **Fase 1 (MVP Inti):** Selesai & terverifikasi lokal  
+> **Fase 2 (Peningkatan Produk & Kolaborasi Git):** Sedang berjalan
 
-## Kelomok ini
+**Virtual FitCheck** adalah aplikasi web Virtual Try-On berbasis **Laravel 12**, **MySQL (XAMPP)**, **Blade + Bootstrap 5**, **HTML5 Camera API**, dan **Replicate IDM-VTON API** (dilengkapi mode *fallback* Canvas 2D lokal) untuk membantu pembeli mencocokkan pakaian dari berbagai marketplace (*Shopee, Tokopedia, TikTok Shop, Lazada*) sebelum membeli.
 
- is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Tim Pengembang & Pembagian Branch
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+| Anggota | GitHub | Branch Kerja | Lingkup Tanggung Jawab |
+| :--- | :--- | :--- | :--- |
+| **Nizar** *(Admin Repo)* | `NizarAR1` / `NizarA12` | `latihan-nizar` | Manajemen repo & kolaborator, setup Laravel, Master Layout & Partials Blade, Modul Pengguna (`PenggunaController`), `README.md` & `docs/` |
+| **Rafli** | `rafli-rohman` | `latihan-rafli` | Modul Pakaian & Kategori (`PakaianController`, `KategoriController`), unggah gambar marketplace, relasi `N:M`, filter & statistik |
+| **Gaza Al Aqsho** | `Gazash19` | `latihan-gazash` | Modul SesiCoba (`SesiCobaController`), studio kamera & Canvas 2D, integrasi Replicate IDM-VTON API, serta UX studio |
 
-## Learning Laravel
+> **Aturan Kolaborasi Git:** Dilarang push langsung ke `main`. Kerjakan di branch masing-masing (`latihan-*`), lalu buka **Pull Request** menuju `main` untuk direview minimal 1 rekan tim.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+---
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Fitur yang Sudah Tersedia (Fase 1 MVP)
 
-## Laravel Sponsors
+1. **Studio Kamera & AI Virtual Try-On (`/`, `/sesi-coba`)**
+   - Akses kamera langsung di browser (`navigator.mediaDevices.getUserMedia`) dengan kontrol nyalakan/matikan dan mode cermin (*mirror*).
+   - Alternatif unggah foto tubuh sementara apabila perangkat demo tidak memiliki webcam.
+   - Pratinjau overlay pakaian real-time dengan kontrol ukuran, posisi horizontal/vertikal, serta sakelar **Auto-Blend (`multiply`)**.
+   - Integrasi **Replicate IDM-VTON API** (aktif otomatis jika `REPLICATE_API_TOKEN` diisi di `.env`), dengan *fallback* otomatis ke komposisi **Canvas 2D lokal**.
+   - Tabel riwayat sesi try-on lengkap dengan tautan profil, badge kategori, thumbnail foto kamera asli, hasil try-on, status mode, dan catatan kecocokan.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+2. **Katalog Baju Marketplace (`/pakaian`)**
+   - Unggah foto baju (`png`, `jpg`, `jpeg`, `webp`, maks 4 MB) ke `storage/app/public/baju`.
+   - Pelabelan multi-kategori (`Many-to-Many` melalui tabel pivot `pakaian_kategori` dengan `sync()`).
+   - Filter berdasarkan sumber marketplace (`Shopee`, `Tokopedia`, `TikTok Shop`, `Lazada`) dan ringkasan statistik katalog (total baju & rata-rata harga).
 
-### Premium Partners
+3. **Master Kategori (`/kategori`)**
+   - Daftar master kategori gaya pakaian (`Kemeja`, `Jaket`, `Hoodie`, `Casual`, `Formal`, dll.) beserta agregasi jumlah pakaian terkait (`withCount('pakaian')`).
+   - Formulir penambahan kategori baru.
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+4. **Manajemen Pengguna (`/pengguna`, `/pengguna/{id}`)**
+   - Daftar pengguna terurut abjad (`orderBy`) dengan statistik jumlah pakaian dan sesi coba (`withCount(['pakaian', 'sesiCoba'])`).
+   - Halaman detail profil dengan *eager loading* bersarang (`Pengguna::with('sesiCoba.pakaian.kategori')`).
 
-## Contributing
+---
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Roadmap Lanjutan (Fase 2 — Masih Progress)
 
-## Code of Conduct
+- [ ] **CRUD Lengkap (Update & Delete):** Fitur ubah dan hapus pada data pakaian, kategori, pengguna, dan riwayat sesi coba beserta pembersihan file lama di storage.
+- [ ] **Autentikasi & Otorisasi:** Sistem Login & Register agar tiap pengguna hanya dapat mengelola katalog dan riwayat miliknya sendiri.
+- [ ] **Pengalaman AI Try-On Penuh:** Aktivasi token live `REPLICATE_API_TOKEN`, tombol unduh hasil try-on, dan perbandingan visual *Before–After*.
+- [ ] **Optimasi UI/UX Mobile:** Penyempurnaan tata letak responsif pada perangkat smartphone.
+- [ ] **Kolaborasi GitHub:** Sinkronisasi PR antar branch (`latihan-nizar`, `latihan-rafli`, `latihan-gazash`) ke `main`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Arsitektur Database (`virtual_fit`)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Aplikasi menggunakan 5 tabel utama (skema DBML tersedia di [docs/erd.dbml](docs/erd.dbml)):
+- `pengguna` — data master pengguna & peran (`user` / `admin`)
+- `kategori` — master kategori gaya pakaian
+- `pakaian` — katalog baju marketplace (`1:N` dari `pengguna`)
+- `pakaian_kategori` — tabel pivot `N:M` antara `pakaian` dan `kategori`
+- `sesi_coba` — riwayat hasil virtual try-on (`1:N` dari `pengguna` dan `pakaian`)
 
-## License
+---
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Panduan Menjalankan di Lokal (XAMPP)
+
+```bash
+# 1. Install dependensi
+composer install
+
+# 2. Siapkan environment
+cp .env.example .env
+php artisan key:generate
+
+# 3. Pastikan Apache/MySQL XAMPP aktif dan buat database `virtual_fit`
+#    (opsional) isi REPLICATE_API_TOKEN= di file .env untuk mode AI live
+
+# 4. Jalankan migrasi dan data awal
+php artisan migrate --seed
+php artisan storage:link
+
+# 5. Jalankan server pengembangan
+php artisan serve
+```
+
+Akses aplikasi melalui **`http://127.0.0.1:8000`** *(origin aman yang mendukung HTML5 Camera API)*.
+
+### Menjalankan Pengujian Otomatis
+```bash
+php artisan test
+```

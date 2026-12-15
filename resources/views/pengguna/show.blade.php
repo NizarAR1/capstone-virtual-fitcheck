@@ -1,160 +1,130 @@
 @extends('layouts.app')
 
-@section('title', 'Detail Pengguna: ' . $pengguna->nama . ' — Virtual FitCheck')
+@section('title', 'Detail Pengguna — ' . $pengguna->nama)
 
 @section('content')
-<div class="mb-3">
-    <a href="{{ route('pengguna.index') }}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-arrow-left me-1"></i> Kembali ke Daftar Pengguna
+@php
+    $hasPhoto = !empty($pengguna->foto_tubuh) && str_contains($pengguna->foto_tubuh, '/');
+@endphp
+
+<div class="mb-3 fc-animate">
+    <a href="/pengguna" class="btn btn-sm btn-fc-soft px-3">
+        <i class="bi bi-arrow-left me-1"></i>Kembali ke Daftar Pengguna
     </a>
 </div>
 
-<!-- Profil Pengguna (FR-03) -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+<div class="card mb-4 fc-animate fc-delay-1">
+    <div class="card-body d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 p-4">
         <div class="d-flex align-items-center gap-3">
-            @if ($pengguna->foto_tubuh)
-                <img src="{{ asset('storage/' . $pengguna->foto_tubuh) }}" alt="{{ $pengguna->nama }}" class="rounded-circle object-fit-cover border" width="72" height="72">
+            @if ($hasPhoto)
+                <img src="{{ asset('storage/' . $pengguna->foto_tubuh) }}" alt="{{ $pengguna->nama }}"
+                     class="rounded-circle object-fit-cover border shadow-sm" width="72" height="72"
+                     style="cursor: zoom-in;"
+                     data-zoom-img="{{ asset('storage/' . $pengguna->foto_tubuh) }}"
+                     data-zoom-title="Foto Badan — {{ $pengguna->nama }}">
             @else
-                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-bold fs-3" style="width: 72px; height: 72px;">
+                <div class="fc-avatar-xs" style="width: 72px; height: 72px; font-size: 1.65rem;">
                     {{ strtoupper(substr($pengguna->nama, 0, 1)) }}
                 </div>
             @endif
             <div>
                 <div class="d-flex align-items-center gap-2">
-                    <h1 class="h4 fw-bold mb-0">{{ $pengguna->nama }}</h1>
-                    <span class="badge {{ $pengguna->role === 'admin' ? 'bg-danger-subtle text-danger' : 'bg-info-subtle text-info-emphasis' }} text-uppercase">
+                    <h1 class="h4 fw-extrabold mb-0">{{ $pengguna->nama }}</h1>
+                    <span class="badge rounded-pill text-uppercase" style="background: var(--fc-accent-soft); color: var(--fc-accent); font-size: 0.7rem;">
                         {{ $pengguna->role }}
                     </span>
                 </div>
-                <p class="text-muted mb-0">{{ $pengguna->email }}</p>
+                <div class="small fc-muted mt-1">{{ $pengguna->email }}</div>
             </div>
         </div>
 
-        <div class="d-flex gap-3">
-            <div class="px-3 py-2 bg-light rounded border text-center">
-                <div class="small text-muted">Total Pakaian</div>
-                <div class="h5 fw-bold mb-0 text-primary">{{ $pengguna->pakaian_count }}</div>
-            </div>
-            <div class="px-3 py-2 bg-light rounded border text-center">
-                <div class="small text-muted">Total Sesi Try-On</div>
-                <div class="h5 fw-bold mb-0 text-success">{{ $pengguna->sesi_coba_count }}</div>
+        <div class="d-flex gap-2">
+            <div class="px-4 py-2 rounded-4 border text-center" style="background: var(--fc-surface-soft);">
+                <div class="small fc-muted">Riwayat Try-On</div>
+                <div class="h4 fw-extrabold mb-0" style="color: var(--fc-accent);">{{ count($pengguna->sesiCoba) }}</div>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Koleksi Pakaian yang Diunggah Pengguna -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-        <h5 class="card-title mb-0 fw-semibold"><i class="bi bi-bag-check me-2 text-primary"></i>Pakaian Diunggah</h5>
-        <a href="{{ route('pakaian.index') }}" class="btn btn-sm btn-outline-primary">Buka Katalog Baju</a>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-3">Foto</th>
-                        <th>Nama Baju</th>
-                        <th>Marketplace</th>
-                        <th>Kategori Gaya</th>
-                        <th>Harga</th>
-                        <th class="text-end pe-3">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($pengguna->pakaian as $baju)
-                        <tr>
-                            <td class="ps-3">
-                                <img src="{{ asset('storage/' . $baju->gambar_baju) }}" alt="{{ $baju->nama_baju }}" class="history-thumb object-fit-contain p-1">
-                            </td>
-                            <td class="fw-semibold">{{ $baju->nama_baju }}</td>
-                            <td><span class="badge bg-secondary-subtle text-dark">{{ $baju->sumber_marketplace }}</span></td>
-                            <td>
-                                @forelse ($baju->kategori as $kat)
-                                    <span class="badge bg-info-subtle text-info-emphasis">{{ $kat->nama_kategori }}</span>
-                                @empty
-                                    <span class="text-muted small">-</span>
-                                @endforelse
-                            </td>
-                            <td>Rp {{ number_format($baju->harga, 0, ',', '.') }}</td>
-                            <td class="text-end pe-3">
-                                <a href="{{ route('sesi-coba.index', ['pakaian_id' => $baju->id]) }}" class="btn btn-sm btn-primary">
-                                    <i class="bi bi-camera me-1"></i> Coba
-                                </a>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="text-center py-4 text-muted">
-                                Pengguna ini belum mengunggah pakaian dari marketplace.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
+<div class="d-flex justify-content-between align-items-center mb-3 fc-animate fc-delay-2">
+    <h2 class="h5 fw-bold mb-0">Lookbook Sesi Virtual Try-On</h2>
+    <span class="badge rounded-pill px-3 py-2 border" style="background: var(--fc-surface); color: var(--fc-ink);">{{ count($pengguna->sesiCoba) }} Sesi</span>
 </div>
 
-<!-- Riwayat Sesi Try-On (Eager Loading Bersarang: sesiCoba.pakaian.kategori) -->
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white py-3">
-        <h5 class="card-title mb-0 fw-semibold"><i class="bi bi-clock-history me-2 text-success"></i>Riwayat Sesi Virtual Try-On</h5>
+@if (count($pengguna->sesiCoba) === 0)
+    <div class="card fc-animate fc-delay-2">
+        <div class="card-body text-center py-5">
+            <i class="bi bi-images fs-1 fc-muted d-block mb-2"></i>
+            <h6 class="fw-bold mb-1">Belum Ada Riwayat Try-On</h6>
+            <p class="small fc-muted mb-0">Pengguna ini belum mencoba outfit di Studio AI.</p>
+        </div>
     </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-3">Waktu</th>
-                        <th>Detail Baju &amp; Kategori</th>
-                        <th>Foto Kamera</th>
-                        <th>Hasil Try-On</th>
-                        <th>Status</th>
-                        <th class="pe-3">Catatan Kecocokan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($pengguna->sesiCoba as $sesi)
-                        <tr>
-                            <td class="ps-3 small text-muted">{{ $sesi->created_at?->format('d M Y H:i') }}</td>
-                            <td>
-                                <div class="fw-semibold">{{ $sesi->pakaian->nama_baju }}</div>
-                                <div class="small text-muted mb-1">{{ $sesi->pakaian->sumber_marketplace }}</div>
-                                @foreach ($sesi->pakaian->kategori as $kat)
-                                    <span class="badge bg-info-subtle text-info-emphasis">{{ $kat->nama_kategori }}</span>
+@else
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4 fc-animate fc-delay-2">
+        @foreach ($pengguna->sesiCoba as $sesi)
+            @php
+                $beforeUrl = ($sesi->foto_kamera && str_contains($sesi->foto_kamera, '/')) ? asset('storage/' . $sesi->foto_kamera) : '';
+                $afterUrl = ($sesi->hasil_ai && str_contains($sesi->hasil_ai, '/')) ? asset('storage/' . $sesi->hasil_ai) : '';
+                $itemSummary = !empty($sesi->daftar_item) && is_array($sesi->daftar_item)
+                    ? collect($sesi->daftar_item)->pluck('nama')->filter()->implode(' + ')
+                    : ($sesi->pakaian?->nama_baju ?? 'Outfit Try-On');
+            @endphp
+            <div class="col">
+                <div class="card h-100 fc-card-hover overflow-hidden">
+                    <div class="fc-media-frame">
+                        @if ($afterUrl)
+                            <img src="{{ $afterUrl }}" alt="{{ $itemSummary }}" style="cursor: zoom-in;"
+                                 data-zoom-img="{{ $afterUrl }}" data-zoom-title="{{ $itemSummary }}">
+                        @elseif ($beforeUrl)
+                            <img src="{{ $beforeUrl }}" alt="{{ $itemSummary }}">
+                        @endif
+
+                        @if ($beforeUrl && $afterUrl)
+                            <button type="button" class="fc-media-overlay-btn"
+                                    data-open-ba
+                                    data-before="{{ $beforeUrl }}"
+                                    data-after="{{ $afterUrl }}"
+                                    data-title="{{ $itemSummary }}"
+                                    data-sub="{{ $pengguna->nama }}">
+                                <i class="bi bi-layout-split me-1"></i>Before–After
+                            </button>
+                        @endif
+                    </div>
+
+                    <div class="card-body d-flex flex-column p-3">
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            @if (!empty($sesi->daftar_item) && is_array($sesi->daftar_item))
+                                @foreach ($sesi->daftar_item as $it)
+                                    <span class="badge rounded-pill" style="background: var(--fc-accent-soft); color: var(--fc-accent); font-size: 0.7rem;">
+                                        {{ $it['label'] ?? $it['slot'] ?? 'Item' }}: {{ $it['nama'] ?? '-' }}
+                                    </span>
                                 @endforeach
-                            </td>
-                            <td>
-                                <img src="{{ asset('storage/' . $sesi->foto_kamera) }}" alt="Foto Kamera" class="history-thumb">
-                            </td>
-                            <td>
-                                @if ($sesi->hasil_ai)
-                                    <img src="{{ asset('storage/' . $sesi->hasil_ai) }}" alt="Hasil Try-On" class="history-thumb">
-                                @else
-                                    <span class="text-muted small">Belum tersedia</span>
-                                @endif
-                            </td>
-                            <td>
-                                <span class="badge {{ $sesi->status === 'selesai_ai' ? 'bg-success' : 'bg-warning text-dark' }}">
-                                    {{ $sesi->status === 'selesai_ai' ? 'AI IDM-VTON' : 'Canvas 2D Fallback' }}
+                            @else
+                                <span class="badge rounded-pill" style="background: var(--fc-accent-soft); color: var(--fc-accent); font-size: 0.7rem;">
+                                    {{ $sesi->pakaian?->nama_baju ?? 'Outfit' }}
                                 </span>
-                            </td>
-                            <td class="pe-3">{{ $sesi->catatan_kecocokan ?: '-' }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="text-center py-5 text-muted">
-                                <i class="bi bi-camera-video-off fs-1 d-block mb-2"></i>
-                                Pengguna ini belum memiliki riwayat sesi virtual try-on.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+                            @endif
+                        </div>
+
+                        <p class="small fc-muted mb-3 flex-grow-1">
+                            {{ $sesi->catatan_kecocokan ?: 'Tidak ada catatan kecocokan.' }}
+                        </p>
+
+                        <div class="d-flex align-items-center justify-content-between pt-2 border-top gap-2">
+                            <span class="badge rounded-pill" style="background: var(--fc-emerald-soft); color: var(--fc-emerald);">
+                                {{ $sesi->status }}
+                            </span>
+                            @if ($afterUrl)
+                                <a href="{{ $afterUrl }}" download class="btn btn-sm btn-fc-soft px-3">
+                                    <i class="bi bi-download me-1"></i>Unduh
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endforeach
     </div>
-</div>
+@endif
 @endsection

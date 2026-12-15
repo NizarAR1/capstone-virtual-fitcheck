@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Kategori extends Model
 {
@@ -13,10 +12,7 @@ class Kategori extends Model
         'nama_kategori',
     ];
 
-    /**
-     * Pakaian yang termasuk dalam kategori ini (N:M).
-     */
-    public function pakaian(): BelongsToMany
+    public function pakaian()
     {
         return $this->belongsToMany(Pakaian::class, 'pakaian_kategori', 'kategori_id', 'pakaian_id');
     }

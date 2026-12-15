@@ -1,28 +1,37 @@
 <?php
 
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\PakaianController;
 use App\Http\Controllers\PenggunaController;
 use App\Http\Controllers\SesiCobaController;
 use Illuminate\Support\Facades\Route;
 
-// Studio Try-On & Beranda
-Route::get('/', [SesiCobaController::class, 'index'])->name('home');
-Route::get('/sesi-coba', [SesiCobaController::class, 'index'])->name('sesi-coba.index');
-Route::post('/sesi-coba', [SesiCobaController::class, 'store'])->name('sesi-coba.store');
-Route::get('/sesi-coba/{sesiCoba}/download', [SesiCobaController::class, 'download'])->name('sesi-coba.download');
-Route::patch('/sesi-coba/{sesiCoba}', [SesiCobaController::class, 'update'])->name('sesi-coba.update');
-Route::delete('/sesi-coba/{sesiCoba}', [SesiCobaController::class, 'destroy'])->name('sesi-coba.destroy');
+// Autentikasi Pengguna (Daftar + Upload Foto Badan, Login, Logout)
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [AuthController::class, 'register']);
+});
 
-// Katalog Baju Marketplace
-Route::get('/pakaian', [PakaianController::class, 'index'])->name('pakaian.index');
-Route::post('/pakaian', [PakaianController::class, 'store'])->name('pakaian.store');
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-// Master Kategori
-Route::get('/kategori', [KategoriController::class, 'index'])->name('kategori.index');
-Route::post('/kategori', [KategoriController::class, 'store'])->name('kategori.store');
+    Route::get('/', [SesiCobaController::class, 'index']);
+    Route::get('/sesi-coba', [SesiCobaController::class, 'index']);
+    Route::post('/sesi-coba', [SesiCobaController::class, 'store']);
 
-// Manajemen Pengguna
-Route::get('/pengguna', [PenggunaController::class, 'index'])->name('pengguna.index');
-Route::get('/pengguna/{id}', [PenggunaController::class, 'show'])->name('pengguna.show');
-Route::post('/pengguna', [PenggunaController::class, 'store'])->name('pengguna.store');
+    Route::get('/profil', [AuthController::class, 'showProfile']);
+    Route::post('/profil', [AuthController::class, 'updateProfile']);
+
+    Route::get('/pengguna', [PenggunaController::class, 'index']);
+    Route::get('/pengguna/{id}', [PenggunaController::class, 'show']);
+    Route::post('/pengguna', [PenggunaController::class, 'store']);
+
+    Route::get('/kategori', [KategoriController::class, 'index']);
+    Route::post('/kategori', [KategoriController::class, 'store']);
+
+    Route::get('/pakaian', [PakaianController::class, 'index']);
+    Route::post('/pakaian', [PakaianController::class, 'store']);
+});

@@ -2,32 +2,41 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 
-class Pengguna extends Model
+class Pengguna extends Authenticatable
 {
+    use Notifiable;
+
     protected $table = 'pengguna';
 
     protected $fillable = [
         'nama',
         'email',
+        'password',
         'foto_tubuh',
         'role',
     ];
 
-    /**
-     * Pakaian yang diunggah oleh pengguna (1:N).
-     */
-    public function pakaian(): HasMany
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+        ];
+    }
+
+    public function pakaian()
     {
         return $this->hasMany(Pakaian::class, 'pengguna_id');
     }
 
-    /**
-     * Riwayat sesi virtual try-on milik pengguna (1:N).
-     */
-    public function sesiCoba(): HasMany
+    public function sesiCoba()
     {
         return $this->hasMany(SesiCoba::class, 'pengguna_id');
     }

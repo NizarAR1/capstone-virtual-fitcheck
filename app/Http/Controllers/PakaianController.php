@@ -5,96 +5,69 @@ namespace App\Http\Controllers;
 use App\Models\Kategori;
 use App\Models\Pakaian;
 use App\Models\Pengguna;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Auth;
 
 class PakaianController extends Controller
 {
-    private const MARKETPLACES = ['Shopee', 'Tokopedia', 'TikTok Shop', 'Lazada'];
-
-    /**
-     * FR-08: Menampilkan katalog baju marketplace dengan filter where() & statistik count/avg.
-     */
-    public function index(Request $request): View
+    public function index(Request $request)
     {
-        $selectedMarketplace = $request->query('marketplace');
-        if ($selectedMarketplace && !in_array($selectedMarketplace, self::MARKETPLACES, true)) {
-            $selectedMarketplace = null;
+        $query = Pakaian::with(['pengguna', 'kategori']);
+
+        if ($request->filled('marketplace')) {
+            $query->where('sumber_marketplace', $request->marketplace);
+        }
+        if ($request->filled('jenis_item')) {
+            $query->where('jenis_item', $request->jenis_item);
         }
 
-        $pakaianQuery = Pakaian::with(['pengguna', 'kategori'])
-            ->when($selectedMarketplace, function ($query) use ($selectedMarketplace) {
-                $query->where('sumber_marketplace', $selectedMarketplace);
-            })
-            ->latest();
+        $pakaianList = $query->orderByDesc('created_at')->get();
+        $totalBaju = Pakaian::count();
+        $rataHarga = Pakaian::avg('harga') ?? 0;
 
-        $pakaianList = $pakaianQuery->get();
-
-        $statsQuery = Pakaian::query()
-            ->when($selectedMarketplace, function ($query) use ($selectedMarketplace) {
-                $query->where('sumber_marketplace', $selectedMarketplace);
-            });
-
-        $totalBaju = $statsQuery->count();
-        $rataRataHarga = (int) round((float) ($statsQuery->avg('harga') ?? 0));
-
-        $penggunaList = Pengguna::orderBy('nama', 'asc')->get();
-        $kategoriList = Kategori::orderBy('nama_kategori', 'asc')->get();
-        $marketplaceList = self::MARKETPLACES;
+        $penggunaList = Pengguna::orderBy('nama')->get();
+        $kategoriList = Kategori::orderBy('nama_kategori')->get();
+        $jenisLabels = Pakaian::JENIS_LABELS;
 
         return view('pakaian.index', compact(
             'pakaianList',
+            'totalBaju',
+            'rataHarga',
             'penggunaList',
             'kategoriList',
-            'marketplaceList',
-            'selectedMarketplace',
-            'totalBaju',
-            'rataRataHarga'
+            'jenisLabels'
         ));
     }
 
-    /**
-     * FR-06 & FR-07: Unggah foto baju marketplace dan sinkronisasi relasi multi-kategori (N:M).
-     */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request)
     {
-        $validated = $request->validate([
-            'pengguna_id' => ['required', 'exists:pengguna,id'],
-            'nama_baju' => ['required', 'string', 'max:150'],
-            'sumber_marketplace' => ['required', 'in:' . implode(',', self::MARKETPLACES)],
-            'link_produk' => ['nullable', 'url', 'max:500'],
-            'harga' => ['required', 'integer', 'min:0'],
-            'gambar_baju' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
-            'kategori_ids' => ['required', 'array', 'min:1'],
-            'kategori_ids.*' => ['exists:kategori,id'],
-        ], [
-            'pengguna_id.required' => 'Pilih pengunggah terlebih dahulu.',
-            'nama_baju.required' => 'Nama pakaian wajib diisi.',
-            'sumber_marketplace.required' => 'Sumber marketplace wajib dipilih.',
-            'link_produk.url' => 'Link produk harus berupa URL yang valid (diawali http:// atau https://).',
-            'harga.required' => 'Harga pakaian wajib diisi.',
-            'gambar_baju.required' => 'Foto pakaian wajib diunggah.',
-            'gambar_baju.mimes' => 'Format gambar harus PNG, JPG, JPEG, atau WEBP.',
-            'gambar_baju.max' => 'Ukuran gambar maksimal 4 MB.',
-            'kategori_ids.required' => 'Pilih minimal satu kategori gaya.',
+        $request->validate([
+            'nama_baju' => 'required|string|max:150',
+            'jenis_item' => 'required|in:upper_body,lower_body,dresses,shoes,hat,glasses,accessory',
+            'sumber_marketplace' => 'required|string|max:50',
+            'link_produk' => 'nullable|url',
+            'harga' => 'required|integer|min:0',
+            'gambar_baju' => 'required|image|mimes:png,jpg,jpeg,webp|max:5120',
+            'kategori_ids' => 'nullable|array',
+            'kategori_ids.*' => 'exists:kategori,id',
         ]);
 
-        $gambarPath = $request->file('gambar_baju')->store('baju', 'public');
+        $pathGambar = $request->file('gambar_baju')->store('baju', 'public');
 
         $pakaian = Pakaian::create([
-            'pengguna_id' => $validated['pengguna_id'],
-            'nama_baju' => $validated['nama_baju'],
-            'sumber_marketplace' => $validated['sumber_marketplace'],
-            'link_produk' => $validated['link_produk'] ?? null,
-            'gambar_baju' => $gambarPath,
-            'harga' => $validated['harga'],
+            'pengguna_id' => Auth::id(),
+            'nama_baju' => trim($request->nama_baju),
+            'jenis_item' => $request->jenis_item,
+            'sumber_marketplace' => $request->sumber_marketplace,
+            'link_produk' => $request->link_produk,
+            'harga' => $request->harga,
+            'gambar_baju' => $pathGambar,
         ]);
 
-        $pakaian->kategori()->sync($validated['kategori_ids']);
+        if ($request->filled('kategori_ids')) {
+            $pakaian->kategori()->sync($request->kategori_ids);
+        }
 
-        return redirect()
-            ->route('pakaian.index')
-            ->with('success', "Pakaian \"{$validated['nama_baju']}\" berhasil diunggah ke katalog.");
+        return redirect('/pakaian')->with('sukses', 'Item fashion berhasil diunggah ke katalog dan siap digabungkan di Studio!');
     }
 }

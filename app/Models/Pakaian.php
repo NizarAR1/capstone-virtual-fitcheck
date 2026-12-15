@@ -3,43 +3,47 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Pakaian extends Model
 {
     protected $table = 'pakaian';
 
+    public const JENIS_LABELS = [
+        'upper_body' => 'Atasan (Baju/Jaket)',
+        'lower_body' => 'Bawahan (Celana/Rok)',
+        'dresses' => 'Terusan (Dress/Gamis)',
+        'shoes' => 'Sepatu / Alas Kaki',
+        'hat' => 'Topi / Headwear',
+        'glasses' => 'Kacamata',
+        'accessory' => 'Tas / Aksesoris Lain',
+    ];
+
     protected $fillable = [
         'pengguna_id',
         'nama_baju',
+        'jenis_item',
         'sumber_marketplace',
         'link_produk',
         'gambar_baju',
         'harga',
     ];
 
-    /**
-     * Pengguna yang mengunggah pakaian ini.
-     */
-    public function pengguna(): BelongsTo
+    public function getLabelJenisAttribute(): string
+    {
+        return self::JENIS_LABELS[$this->jenis_item ?? 'upper_body'] ?? 'Atasan (Baju/Jaket)';
+    }
+
+    public function pengguna()
     {
         return $this->belongsTo(Pengguna::class, 'pengguna_id');
     }
 
-    /**
-     * Kategori gaya pakaian (N:M).
-     */
-    public function kategori(): BelongsToMany
+    public function kategori()
     {
         return $this->belongsToMany(Kategori::class, 'pakaian_kategori', 'pakaian_id', 'kategori_id');
     }
 
-    /**
-     * Riwayat sesi try-on untuk pakaian ini (1:N).
-     */
-    public function sesiCoba(): HasMany
+    public function sesiCoba()
     {
         return $this->hasMany(SesiCoba::class, 'pakaian_id');
     }

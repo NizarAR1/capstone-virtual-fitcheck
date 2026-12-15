@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "nizarar1/capstone-virtual-fitcheck",
+    "name": "laravel/laravel",
     "type": "project",
-    "description": "Virtual FitCheck — Web Aplikasi AI Virtual Try-On Pakaian Marketplace.",
+    "description": "The skeleton application for the Laravel framework.",
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {

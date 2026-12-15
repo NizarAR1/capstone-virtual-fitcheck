@@ -22,9 +22,6 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'cabang_id',      
-        'role',          
-        'total_tabungan'  
     ];
 
     /**
@@ -48,11 +45,5 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
-        
-    }
-    public function cabang()
-    {
-        return $this->belongsTo(Cabang::class, 'cabang_id');
     }
 }
-

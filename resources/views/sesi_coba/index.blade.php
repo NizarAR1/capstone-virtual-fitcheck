@@ -1,1107 +1,1010 @@
 @extends('layouts.app')
 
-@section('title', 'Studio Try-On — Virtual FitCheck')
-
-@push('styles')
-<style>
-    .status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        display: inline-block;
-    }
-    .status-dot-pulse {
-        background-color: #10b981;
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
-        animation: vfPulse 2s infinite;
-    }
-    @keyframes vfPulse {
-        0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
-        70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
-        100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-    }
-
-    .studio-viewport {
-        position: relative;
-        width: 100%;
-        aspect-ratio: 4 / 3;
-        background: radial-gradient(circle at 50% 35%, #18223d 0%, #090d1a 78%);
-        border-radius: 0.95rem;
-        overflow: hidden;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border: 1.5px solid transparent;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .studio-viewport.drag-over {
-        border-color: #6366f1;
-        box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.22);
-    }
-    .studio-media {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-    .studio-mirror {
-        transform: scaleX(-1);
-    }
-    .garment-overlay {
-        position: absolute;
-        cursor: grab;
-        user-select: none;
-        touch-action: none;
-        max-width: 92%;
-        max-height: 92%;
-        transition: opacity 0.15s ease, filter 0.15s ease;
-        filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.24));
-    }
-    .garment-overlay:active {
-        cursor: grabbing;
-    }
-    .garment-multiply {
-        mix-blend-mode: multiply;
-        filter: none;
-    }
-    .studio-placeholder {
-        color: #94a3b8;
-        text-align: center;
-        padding: 1.5rem;
-        max-width: 300px;
-    }
-    .studio-hint-pill {
-        position: absolute;
-        bottom: 0.75rem;
-        left: 50%;
-        transform: translateX(-50%);
-        background: rgba(15, 23, 42, 0.68);
-        backdrop-filter: blur(6px);
-        color: #e2e8f0;
-        font-size: 0.74rem;
-        padding: 0.3rem 0.75rem;
-        border-radius: 999px;
-        pointer-events: none;
-        white-space: nowrap;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-    }
-    .studio-loading-overlay {
-        position: absolute;
-        inset: 0;
-        background: rgba(9, 13, 26, 0.86);
-        backdrop-filter: blur(6px);
-        color: #ffffff;
-        z-index: 25;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        padding: 1.5rem;
-    }
-
-    /* Strip pilih baju visual */
-    .garment-strip {
-        display: flex;
-        gap: 0.6rem;
-        overflow-x: auto;
-        padding: 0.15rem 0.1rem 0.45rem;
-        scrollbar-width: thin;
-    }
-    .garment-chip {
-        flex: 0 0 auto;
-        width: 84px;
-        padding: 0.45rem;
-        border-radius: 0.8rem;
-        border: 1.5px solid rgba(15, 23, 42, 0.09);
-        background: #ffffff;
-        cursor: pointer;
-        text-align: center;
-        transition: all 0.16s ease;
-    }
-    .garment-chip:hover {
-        border-color: rgba(79, 70, 229, 0.45);
-        transform: translateY(-2px);
-    }
-    .garment-chip.active {
-        border-color: var(--vf-accent);
-        background: rgba(79, 70, 229, 0.06);
-        box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
-    }
-    .garment-chip img {
-        width: 100%;
-        height: 52px;
-        object-fit: contain;
-    }
-    .garment-chip-name {
-        display: block;
-        font-size: 0.7rem;
-        font-weight: 600;
-        color: #1e293b;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        margin-top: 0.28rem;
-    }
-    .garment-chip-price {
-        display: block;
-        font-size: 0.65rem;
-        color: #64748b;
-    }
-
-    .inspector-step-label {
-        font-size: 0.72rem;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        font-weight: 700;
-        color: #64748b;
-    }
-
-    /* Komponen Perbandingan Before-After */
-    .ba-container {
-        position: relative;
-        width: 100%;
-        aspect-ratio: 4 / 3;
-        overflow: hidden;
-        border-radius: 0.85rem;
-        background: #090d1a;
-        user-select: none;
-        touch-action: none;
-        border: 1px solid rgba(15, 23, 42, 0.1);
-    }
-    .ba-image {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        background: #090d1a;
-    }
-    .ba-after-wrapper {
-        position: absolute;
-        inset: 0;
-        overflow: hidden;
-        clip-path: inset(0 0 0 50%);
-    }
-    .ba-divider {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 50%;
-        width: 2.5px;
-        background: #ffffff;
-        box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
-        transform: translateX(-50%);
-        pointer-events: none;
-        z-index: 5;
-    }
-    .ba-handle {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: var(--vf-accent);
-        color: #ffffff;
-        border: 2px solid #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
-    }
-    .ba-label {
-        position: absolute;
-        top: 0.6rem;
-        z-index: 6;
-        font-size: 0.7rem;
-        font-weight: 600;
-        padding: 0.2rem 0.58rem;
-        border-radius: 999px;
-        background: rgba(15, 23, 42, 0.72);
-        backdrop-filter: blur(4px);
-        color: #ffffff;
-        pointer-events: none;
-    }
-    .ba-label-before { left: 0.6rem; }
-    .ba-label-after { right: 0.6rem; }
-
-    /* Lookbook Riwayat Card */
-    .lookbook-media {
-        position: relative;
-        aspect-ratio: 4 / 3;
-        background: #0f172a;
-        overflow: hidden;
-        border-top-left-radius: var(--vf-radius);
-        border-top-right-radius: var(--vf-radius);
-    }
-    .lookbook-media img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        transition: transform 0.3s ease;
-    }
-    .lookbook-card:hover .lookbook-media img {
-        transform: scale(1.03);
-    }
-    .lookbook-badge {
-        position: absolute;
-        top: 0.75rem;
-        left: 0.75rem;
-        backdrop-filter: blur(6px);
-        font-size: 0.72rem;
-    }
-    .lookbook-compare-btn {
-        position: absolute;
-        bottom: 0.75rem;
-        right: 0.75rem;
-        background: rgba(15, 23, 42, 0.75);
-        backdrop-filter: blur(6px);
-        color: #ffffff;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        font-size: 0.75rem;
-        border-radius: 999px;
-        padding: 0.3rem 0.75rem;
-    }
-    .lookbook-compare-btn:hover {
-        background: rgba(15, 23, 42, 0.92);
-        color: #ffffff;
-    }
-
-    @media (max-width: 767.98px) {
-        .studio-viewport,
-        .ba-container {
-            aspect-ratio: 3 / 4;
-        }
-    }
-</style>
-@endpush
+@section('title', 'Studio Outfit AI — Virtual FitCheck')
 
 @section('content')
-<!-- Header Ringkas -->
-<div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
+@php
+    $punyaFotoProfil = !empty($penggunaAktif->foto_tubuh) && str_contains($penggunaAktif->foto_tubuh, '/');
+    $defaultModeTubuh = old('mode_tubuh', $punyaFotoProfil ? 'profil' : 'upload');
+
+    $slotDefs = [
+        'upper_body' => [
+            'title' => 'Atasan',
+            'icon' => 'bi-person-standing',
+            'sub' => 'Kaos, Kemeja, Hoodie, Jaket',
+            'placeholder' => 'Contoh: Hoodie Krem Oversize',
+        ],
+        'lower_body' => [
+            'title' => 'Bawahan',
+            'icon' => 'bi-scissors',
+            'sub' => 'Celana Panjang, Pendek, Rok',
+            'placeholder' => 'Contoh: Celana Cargo Hitam',
+        ],
+    ];
+@endphp
+
+<style>
+    .studio-cam-stage {
+        position: relative;
+        background: #0d111a;
+        border: 1px solid var(--fc-border);
+        border-radius: 16px;
+        overflow: hidden;
+        width: 100%;
+        max-width: 360px;
+        aspect-ratio: 3 / 4;
+        max-height: 410px;
+        margin: 0 auto;
+    }
+    .studio-cam-stage video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: scaleX(-1);
+        display: block;
+    }
+    .panduan-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .countdown-overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(11, 15, 25, 0.65);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 4.5rem;
+        font-weight: 800;
+        color: #fff;
+        z-index: 10;
+    }
+    .body-preview-frame {
+        position: relative;
+        border-radius: 16px;
+        overflow: hidden;
+        background: linear-gradient(180deg, var(--fc-surface-soft) 0%, rgba(79, 70, 229, 0.05) 100%);
+        border: 1px solid var(--fc-border);
+        max-height: 410px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .body-preview-frame img {
+        max-height: 406px;
+        width: 100%;
+        object-fit: contain;
+    }
+    .slot-preview-box {
+        width: 58px;
+        height: 58px;
+        border-radius: 12px;
+        background: var(--fc-surface-soft);
+        border: 1px solid var(--fc-border);
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .slot-preview-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        padding: 3px;
+    }
+</style>
+
+{{-- Header Studio --}}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 fc-animate">
     <div>
-        <h1 class="h3 fw-bold mb-1" style="letter-spacing: -0.02em;">Virtual Try-On Studio</h1>
-        <p class="text-muted small mb-0">Coba pakaian marketplace langsung melalui kamera atau unggah foto tubuh.</p>
+        <div class="d-inline-flex align-items-center gap-2 small fw-bold text-uppercase mb-1" style="color: var(--fc-accent); letter-spacing: 0.06em;">
+            <i class="bi bi-stars"></i> Virtual Fitting Room
+        </div>
+        <h1 class="h3 fw-extrabold mb-1">Studio Outfit AI</h1>
+        <p class="fc-muted small mb-0">
+            Halo <strong style="color: var(--fc-ink);">{{ $penggunaAktif->nama }}</strong> — pilih foto badan lalu padukan <strong>Atasan</strong> &amp; <strong>Bawahan</strong> secara instan.
+        </p>
     </div>
+
     <div>
-        @if (config('services.replicate.token'))
-            <span class="badge rounded-pill bg-white border text-dark px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
-                <span class="status-dot status-dot-pulse"></span> AI IDM-VTON Ready
+        @if (!empty($vtonGradioUrl))
+            <span class="fc-status-pill">
+                <span class="fc-pulse-dot"></span>
+                <span>AI Colab Aktif</span>
+                <span class="d-none d-sm-inline fc-muted fw-normal">&middot; {{ parse_url($vtonGradioUrl, PHP_URL_HOST) ?: $vtonGradioUrl }}</span>
             </span>
         @else
-            <span class="badge rounded-pill bg-white border text-secondary px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
-                <span class="status-dot bg-primary"></span> Canvas 2D Studio
+            <span class="fc-status-pill border-warning">
+                <span class="rounded-circle bg-warning d-inline-block" style="width: 8px; height: 8px;"></span>
+                <span>Server AI Belum Terhubung</span>
             </span>
         @endif
     </div>
 </div>
 
-<!-- Studio Workspace -->
-<div class="row g-4 mb-5 align-items-start">
-    <!-- Kolom Kiri: Layar Studio -->
-    <div class="col-lg-7">
-        <div class="card">
-            <div class="card-body p-3">
-                <div class="studio-viewport mb-3" id="studioViewport">
-                    <video id="cameraVideo" class="studio-media studio-mirror d-none" autoplay playsinline muted></video>
-                    <img id="uploadedBodyPreview" class="studio-media d-none" alt="Pratinjau Foto Tubuh">
-
-                    <div id="cameraPlaceholder" class="studio-placeholder">
-                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
-                             style="width: 64px; height: 64px; background: rgba(255, 255, 255, 0.06); border: 1px dashed rgba(255, 255, 255, 0.2);">
-                            <i class="bi bi-camera fs-3 text-white-50"></i>
-                        </div>
-                        <div class="fw-semibold text-white mb-1">Siap Mencoba Pakaian</div>
-                        <small class="d-block text-white-50">Nyalakan kamera, pilih foto dari galeri, atau seret gambar ke area ini.</small>
-                    </div>
-
-                    <img id="garmentOverlay" class="garment-overlay d-none" alt="Overlay Pakaian">
-                    <div id="dragHintPill" class="studio-hint-pill d-none">
-                        <i class="bi bi-arrows-move me-1"></i>Geser baju langsung di layar
-                    </div>
-
-                    <!-- Indikator Loading Render AI -->
-                    <div id="studioLoadingOverlay" class="studio-loading-overlay d-none" aria-live="polite">
-                        <div class="spinner-border text-light mb-3" style="width: 2.75rem; height: 2.75rem;" role="status">
-                            <span class="visually-hidden">Memproses...</span>
-                        </div>
-                        <h6 class="fw-bold mb-1" id="loadingTitle">Memproses Try-On...</h6>
-                        <p class="small text-white-50 mb-0" id="loadingSubtitle">Mohon tunggu sebentar.</p>
-                    </div>
-                </div>
-
-                <!-- Bar Kontrol Kamera & Sumber Foto -->
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <button type="button" id="btnStartCamera" class="btn btn-sm btn-primary px-3">
-                            <i class="bi bi-camera-video me-1"></i> Kamera
-                        </button>
-                        <button type="button" id="btnStopCamera" class="btn btn-sm btn-outline-danger px-3 d-none">
-                            <i class="bi bi-stop-circle me-1"></i> Matikan
-                        </button>
-
-                        <label for="fallbackPhotoInput" class="btn btn-sm btn-light border mb-0" style="cursor: pointer;">
-                            <i class="bi bi-image me-1"></i> Galeri
-                        </label>
-                        <input type="file" id="fallbackPhotoInput" class="d-none" accept="image/png,image/jpeg,image/webp">
-
-                        <button type="button" id="btnUseProfilePhoto" class="btn btn-sm btn-light border d-none">
-                            <i class="bi bi-person-square me-1"></i> Foto Profil
-                        </button>
-                        <button type="button" id="btnClearPhoto" class="btn btn-sm btn-light border d-none" title="Reset layar">
-                            <i class="bi bi-arrow-counterclockwise"></i>
-                        </button>
-
-                        <div class="form-check form-switch mb-0 ms-1">
-                            <input class="form-check-input" type="checkbox" id="toggleMirror" checked>
-                            <label class="form-check-label small text-muted" for="toggleMirror">Mirror</label>
-                        </div>
-                    </div>
-
-                    <button type="button" id="btnCapture" class="btn btn-sm btn-ink px-3 py-2">
-                        <i class="bi bi-camera-fill me-1"></i> Ambil Foto
-                    </button>
-                </div>
-            </div>
-        </div>
+@if (empty($vtonGradioUrl))
+    <div class="alert alert-warning border-0 shadow-sm rounded-4 small mb-4 fc-animate">
+        <i class="bi bi-plug me-1"></i>
+        <strong>Server AI Colab belum diatur:</strong>
+        Jalankan <code>colab_vton_server.ipynb</code> di Google Colab (GPU T4), tempel link <code>https://xxxx.gradio.live</code> ke <code>.env</code> (<code>VTON_GRADIO_URL=...</code>), lalu jalankan <code>php artisan config:clear</code>.
     </div>
+@endif
 
-    <!-- Kolom Kanan: Inspector & Simpan -->
-    <div class="col-lg-5">
-        <div class="card">
-            <div class="card-body p-3 p-md-4">
-                <form id="tryOnForm" action="{{ route('sesi-coba.store') }}" method="POST">
-                    @csrf
-                    <input type="hidden" name="foto_kamera_base64" id="fotoKameraBase64">
-                    <input type="hidden" name="hasil_canvas_base64" id="hasilCanvasBase64">
+{{-- Workspace Utama 2 Kolom --}}
+<form method="POST" action="/sesi-coba" enctype="multipart/form-data" id="formTryOn">
+    @csrf
+    <input type="hidden" name="mode_tubuh" id="inputModeTubuh" value="{{ $defaultModeTubuh }}">
+    <input type="hidden" name="mode_pakaian" id="inputModePakaian" value="pisah">
+    <input type="hidden" name="foto_kamera_base64" id="inputFotoKamera">
 
-                    <div class="inspector-step-label mb-2">1 &middot; Profil &amp; Busana</div>
-
-                    <div class="mb-3">
-                        <label for="pengguna_id" class="form-label small fw-semibold mb-1">Pengguna</label>
-                        <select id="pengguna_id" name="pengguna_id" class="form-select" required>
-                            <option value="">-- Pilih Pengguna --</option>
-                            @foreach ($penggunaList as $pengguna)
-                                <option value="{{ $pengguna->id }}"
-                                        data-foto-tubuh="{{ $pengguna->foto_tubuh ? asset('storage/' . $pengguna->foto_tubuh) : '' }}"
-                                        {{ old('pengguna_id') == $pengguna->id ? 'selected' : '' }}>
-                                    {{ $pengguna->nama }}
-                                </option>
-                            @endforeach
-                        </select>
+    <div class="row g-4 mb-5 align-items-stretch">
+        {{-- KOLOM KIRI: 1. FOTO BADAN --}}
+        <div class="col-lg-5 fc-animate fc-delay-1">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fc-step-badge">1</span>
+                        <span class="fw-bold">Foto Badan Anda</span>
                     </div>
+                    <a href="/profil" class="btn btn-sm btn-fc-soft py-1 px-2" style="font-size: 0.78rem;">
+                        <i class="bi bi-person-bounding-box me-1"></i>Ubah Profil
+                    </a>
+                </div>
 
-                    <div class="mb-3">
-                        <label for="pakaian_id" class="form-label small fw-semibold mb-1">Pakaian</label>
-                        <select id="pakaian_id" name="pakaian_id" class="form-select mb-2" required>
-                            <option value="">-- Pilih Pakaian --</option>
-                            @foreach ($pakaianList as $baju)
-                                <option value="{{ $baju->id }}"
-                                        data-img="{{ asset('storage/' . $baju->gambar_baju) }}"
-                                        data-is-svg="{{ str_ends_with(strtolower($baju->gambar_baju), '.svg') ? '1' : '0' }}"
-                                        {{ (string) old('pakaian_id', $selectedPakaianId) === (string) $baju->id ? 'selected' : '' }}>
-                                    {{ $baju->nama_baju }} ({{ $baju->sumber_marketplace }} &bull; Rp {{ number_format($baju->harga, 0, ',', '.') }})
-                                </option>
-                            @endforeach
-                        </select>
-
-                        @if ($pakaianList->isNotEmpty())
-                            <div class="garment-strip" id="garmentStrip">
-                                @foreach ($pakaianList as $baju)
-                                    <button type="button"
-                                            class="garment-chip {{ (string) old('pakaian_id', $selectedPakaianId) === (string) $baju->id ? 'active' : '' }}"
-                                            data-id="{{ $baju->id }}"
-                                            title="{{ $baju->nama_baju }}">
-                                        <img src="{{ asset('storage/' . $baju->gambar_baju) }}" alt="{{ $baju->nama_baju }}">
-                                        <span class="garment-chip-name">{{ $baju->nama_baju }}</span>
-                                        <span class="garment-chip-price">Rp {{ number_format($baju->harga / 1000, 0, ',', '.') }}rb</span>
-                                    </button>
-                                @endforeach
-                            </div>
-                        @endif
-
-                        <div id="svgNotice" class="d-none small text-muted mt-1">
-                            <i class="bi bi-info-circle me-1"></i>Baju contoh (.svg) dirender menggunakan Canvas 2D lokal.
-                        </div>
-                    </div>
-
-                    <hr class="my-3 opacity-25">
-
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="inspector-step-label">2 &middot; Penyesuaian</span>
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="toggleAutoBlend" checked>
-                                <label class="form-check-label small" for="toggleAutoBlend">Auto-Blend</label>
-                            </div>
-                            <button type="button" id="btnResetOverlay" class="btn btn-link btn-sm p-0 text-decoration-none small text-accent">Reset</button>
-                        </div>
-                    </div>
-
-                    <div class="p-3 rounded-3 mb-3" style="background-color: #f8fafc; border: 1px solid rgba(15, 23, 42, 0.06);">
-                        <div class="mb-2">
-                            <label for="rangeScale" class="form-label small mb-0 d-flex justify-content-between text-muted">
-                                <span>Ukuran</span><span id="valScale" class="fw-semibold text-dark">55%</span>
-                            </label>
-                            <input type="range" class="form-range" id="rangeScale" min="20" max="110" value="55">
-                        </div>
-
-                        <div class="row g-2">
-                            <div class="col-6">
-                                <label for="rangeX" class="form-label small mb-0 d-flex justify-content-between text-muted">
-                                    <span>Posisi X</span><span id="valX" class="fw-semibold text-dark">50%</span>
-                                </label>
-                                <input type="range" class="form-range" id="rangeX" min="10" max="90" value="50">
-                            </div>
-                            <div class="col-6">
-                                <label for="rangeY" class="form-label small mb-0 d-flex justify-content-between text-muted">
-                                    <span>Posisi Y</span><span id="valY" class="fw-semibold text-dark">52%</span>
-                                </label>
-                                <input type="range" class="form-range" id="rangeY" min="10" max="90" value="52">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Pratinjau Before-After setelah Ambil Foto -->
-                    <div id="capturePreviewWrapper" class="d-none mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="small fw-semibold text-success">
-                                <i class="bi bi-check-circle-fill me-1"></i>Hasil Siap Disimpan
-                            </span>
-                            <button type="button" id="btnDownloadPreview" class="btn btn-sm btn-light border">
-                                <i class="bi bi-download me-1"></i> Unduh
+                <div class="card-body d-flex flex-column">
+                    <ul class="nav nav-pills nav-fill fc-segmented-tabs gap-1 mb-3" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link {{ $defaultModeTubuh === 'profil' ? 'active' : '' }}"
+                                    id="tabTubuhProfil" data-bs-toggle="pill" data-bs-target="#paneTubuhProfil" type="button" role="tab">
+                                <i class="bi bi-person-check me-1"></i>Profil
                             </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link {{ $defaultModeTubuh === 'kamera' ? 'active' : '' }}"
+                                    id="tabTubuhKamera" data-bs-toggle="pill" data-bs-target="#paneTubuhKamera" type="button" role="tab">
+                                <i class="bi bi-camera-video me-1"></i>Kamera
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link {{ $defaultModeTubuh === 'upload' ? 'active' : '' }}"
+                                    id="tabTubuhUpload" data-bs-toggle="pill" data-bs-target="#paneTubuhUpload" type="button" role="tab">
+                                <i class="bi bi-upload me-1"></i>Upload
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content flex-grow-1 d-flex flex-column">
+                        {{-- TAB PROFIL --}}
+                        <div class="tab-pane fade {{ $defaultModeTubuh === 'profil' ? 'show active' : '' }}" id="paneTubuhProfil" role="tabpanel">
+                            @if ($punyaFotoProfil)
+                                <div class="body-preview-frame mb-3">
+                                    <img src="{{ asset('storage/' . $penggunaAktif->foto_tubuh) }}"
+                                         alt="Foto Profil {{ $penggunaAktif->nama }}"
+                                         style="cursor: zoom-in;"
+                                         data-zoom-img="{{ asset('storage/' . $penggunaAktif->foto_tubuh) }}"
+                                         data-zoom-title="Foto Badan Utama — {{ $penggunaAktif->nama }}">
+                                </div>
+                                <div class="d-flex align-items-center gap-2 p-2 px-3 rounded-3 small" style="background: var(--fc-emerald-soft); color: var(--fc-emerald);">
+                                    <i class="bi bi-check-circle-fill"></i>
+                                    <span>Foto badan siap pakai. Pilih item di kanan lalu klik <strong>Render</strong>.</span>
+                                </div>
+                            @else
+                                <div class="text-center py-5 px-3 rounded-4 border border-dashed">
+                                    <i class="bi bi-person-plus fs-1 fc-muted d-block mb-2"></i>
+                                    <h6 class="fw-bold mb-1">Belum Ada Foto Badan Profil</h6>
+                                    <p class="small fc-muted mb-3">Unggah foto badan sekali di halaman Profil atau gunakan tab Kamera / Upload di atas.</p>
+                                    <a href="/profil" class="btn btn-sm btn-fc-primary px-3">Atur Foto Profil</a>
+                                </div>
+                            @endif
                         </div>
 
-                        <div class="ba-container mb-2" id="studioBaContainer">
-                            <img id="studioBaBefore" class="ba-image" alt="Foto Asli">
-                            <div class="ba-after-wrapper" id="studioBaAfterWrapper">
-                                <img id="studioBaAfter" class="ba-image" alt="Pratinjau Try-On">
+                        {{-- TAB KAMERA LIVE --}}
+                        <div class="tab-pane fade {{ $defaultModeTubuh === 'kamera' ? 'show active' : '' }}" id="paneTubuhKamera" role="tabpanel">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="d-flex gap-2">
+                                    <button type="button" id="btnMulaiKamera" class="btn btn-sm btn-fc-primary px-3">
+                                        <i class="bi bi-camera-video me-1"></i>Nyalakan
+                                    </button>
+                                    <button type="button" id="btnMatikanKamera" class="btn btn-sm btn-outline-danger" disabled>
+                                        <i class="bi bi-stop-circle me-1"></i>Matikan
+                                    </button>
+                                </div>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="togglePanduan" checked>
+                                    <label class="form-check-label small fc-muted" for="togglePanduan">Siluet</label>
+                                </div>
                             </div>
-                            <div class="ba-divider" id="studioBaDivider">
-                                <div class="ba-handle"><i class="bi bi-arrows-expand-vertical" style="transform: rotate(90deg);"></i></div>
+
+                            <div class="studio-cam-stage mb-2">
+                                <video id="videoKamera" autoplay playsinline muted></video>
+                                <div id="panduanBadan" class="panduan-overlay d-none">
+                                    <svg viewBox="0 0 300 400" class="w-100 h-100" style="opacity: 0.55;" aria-hidden="true">
+                                        <rect x="20" y="16" width="260" height="368" rx="14" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 6" />
+                                        <ellipse cx="150" cy="68" rx="26" ry="32" fill="none" stroke="#34D399" stroke-width="2" stroke-dasharray="5 4" />
+                                        <path d="M 88 220 L 92 140 Q 96 108 124 102 L 176 102 Q 204 108 208 140 L 212 220 L 198 372 L 160 372 L 150 245 L 140 372 L 102 372 Z"
+                                              fill="none" stroke="#34D399" stroke-width="2" stroke-dasharray="5 4" />
+                                    </svg>
+                                </div>
+                                <div id="countdownOverlay" class="countdown-overlay d-none">3</div>
+                                <div id="infoKamera" class="position-absolute top-50 start-50 translate-middle text-white-50 text-center px-3 w-100 small">
+                                    <i class="bi bi-camera fs-2 d-block mb-2 opacity-75"></i>
+                                    Klik <strong>Nyalakan</strong> untuk mengambil foto badan secara langsung.
+                                </div>
                             </div>
-                            <span class="ba-label ba-label-before">Before</span>
-                            <span class="ba-label ba-label-after">After</span>
+
+                            <div class="d-flex gap-2 mb-2">
+                                <button type="button" id="btnJepretKamera" class="btn btn-sm btn-fc-primary flex-grow-1" disabled>
+                                    <i class="bi bi-camera-fill me-1"></i>Ambil Foto
+                                </button>
+                                <button type="button" id="btnTimerKamera" class="btn btn-sm btn-fc-soft px-3" disabled>
+                                    <i class="bi bi-stopwatch me-1"></i>Timer 3s
+                                </button>
+                            </div>
+
+                            <div id="previewKameraWrap" class="text-center d-none mt-2 p-2 rounded-3 border">
+                                <div class="small fw-semibold text-success mb-1"><i class="bi bi-check-circle me-1"></i>Hasil jepretan siap dipakai</div>
+                                <img id="previewKameraImg" alt="Hasil Jepretan" class="img-fluid rounded-3" style="max-height: 170px;">
+                            </div>
                         </div>
-                        <input type="range" class="form-range" id="studioBaRange" min="0" max="100" value="50" aria-label="Geser perbandingan Before dan After">
+
+                        {{-- TAB UPLOAD FOTO BADAN --}}
+                        <div class="tab-pane fade {{ $defaultModeTubuh === 'upload' ? 'show active' : '' }}" id="paneTubuhUpload" role="tabpanel">
+                            <div class="fc-dropzone mb-3">
+                                <input type="file" name="foto_tubuh_upload" id="inputTubuhUpload" accept="image/*">
+                                <i class="bi bi-cloud-arrow-up fs-2 d-block mb-1" style="color: var(--fc-accent);"></i>
+                                <div class="fw-semibold small">Seret foto badan ke sini atau klik untuk memilih</div>
+                                <div class="fc-muted" style="font-size: 0.76rem;">Disarankan foto berdiri menghadap depan (PNG/JPG/WEBP)</div>
+                            </div>
+                            <div id="previewTubuhWrap" class="d-none">
+                                <div class="body-preview-frame">
+                                    <img id="previewTubuhImg" alt="Pratinjau Foto Tubuh">
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    @if (config('services.replicate.token'))
+                    <div id="wrapSimpanProfil" class="form-check mt-3 pt-2 border-top {{ $defaultModeTubuh === 'profil' ? 'd-none' : '' }}">
+                        <input class="form-check-input" type="checkbox" name="simpan_ke_profil" value="1" id="checkSimpanProfil">
+                        <label class="form-check-label small fc-muted" for="checkSimpanProfil">
+                            Simpan foto baru ini sebagai Foto Profil utama saya
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- KOLOM KANAN: 2. PILIH & GABUNGKAN ATASAN + BAWAHAN --}}
+        <div class="col-lg-7 fc-animate fc-delay-2">
+            <div class="card h-100">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="fc-step-badge">2</span>
+                        <span class="fw-bold">Pilih &amp; Gabungkan Item Outfit</span>
+                    </div>
+                    <span class="badge rounded-pill px-3 py-2" style="background: var(--fc-accent-soft); color: var(--fc-accent);">
+                        <i class="bi bi-layers me-1"></i>Atasan &amp; Bawahan
+                    </span>
+                </div>
+
+                <div class="card-body d-flex flex-column">
+                    <p class="small fc-muted mb-3">
+                        Isi <strong>1 item saja</strong> atau gabungkan <strong>Atasan + Bawahan sekaligus</strong>. Seret file foto langsung ke kartu atau klik gambar dari katalog.
+                    </p>
+
+                    <div class="row g-3 mb-3">
+                        @foreach ($slotDefs as $slotKey => $meta)
+                            @php
+                                $katalogCocok = $pakaianList->filter(fn ($p) => ($p->jenis_item ?? 'upper_body') === $slotKey);
+                                $katalogLain = $pakaianList->filter(fn ($p) => ($p->jenis_item ?? 'upper_body') !== $slotKey);
+                                $quickItems = $katalogCocok->isNotEmpty() ? $katalogCocok : $pakaianList->take(6);
+                            @endphp
+
+                            <div class="col-md-6 slot-wrapper" data-slot="{{ $slotKey }}">
+                                <div class="fc-slot-card h-100 d-flex flex-column" id="cardSlot_{{ $slotKey }}">
+                                    {{-- Header Slot --}}
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="slot-preview-box" id="previewBox_{{ $slotKey }}">
+                                                <i class="bi {{ $meta['icon'] }} fs-4 fc-muted" id="iconSlot_{{ $slotKey }}"></i>
+                                                <img id="thumbSlot_{{ $slotKey }}" class="d-none" alt="Preview {{ $meta['title'] }}">
+                                            </div>
+                                            <div>
+                                                <div class="fw-bold d-flex align-items-center gap-1">
+                                                    <span>{{ $meta['title'] }}</span>
+                                                    <span class="badge rounded-pill" style="background: var(--fc-emerald-soft); color: var(--fc-emerald); font-size: 0.64rem;">CatVTON</span>
+                                                </div>
+                                                <div class="fc-muted" style="font-size: 0.75rem;">{{ $meta['sub'] }}</div>
+                                            </div>
+                                        </div>
+
+                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2 d-none btn-clear-slot"
+                                                data-slot="{{ $slotKey }}" id="clearSlot_{{ $slotKey }}" title="Kosongkan slot">
+                                            <i class="bi bi-x-lg" style="font-size: 0.72rem;"></i>
+                                        </button>
+                                    </div>
+
+                                    {{-- Drag & Drop Upload Zone --}}
+                                    <div class="fc-dropzone py-2 px-2 mb-2">
+                                        <input type="file"
+                                               name="items[{{ $slotKey }}][upload]"
+                                               id="uploadSlot_{{ $slotKey }}"
+                                               class="input-slot-upload"
+                                               data-slot="{{ $slotKey }}"
+                                               accept="image/*">
+                                        <div class="small fw-semibold" id="dropLabel_{{ $slotKey }}">
+                                            <i class="bi bi-cloud-upload me-1" style="color: var(--fc-accent);"></i>Unggah Foto {{ $meta['title'] }}
+                                        </div>
+                                        <div class="fc-muted" style="font-size: 0.7rem;">Klik atau seret gambar ke sini</div>
+                                    </div>
+
+                                    {{-- Quick-Pick Visual Katalog --}}
+                                    @if ($quickItems->isNotEmpty())
+                                        <div class="mb-2">
+                                            <div class="fc-muted fw-semibold mb-1" style="font-size: 0.7rem;">Pilih cepat dari katalog:</div>
+                                            <div class="fc-quick-strip">
+                                                @foreach ($quickItems as $item)
+                                                    @if (str_contains($item->gambar_baju, '/'))
+                                                        <button type="button"
+                                                                class="fc-quick-chip"
+                                                                data-quick-slot="{{ $slotKey }}"
+                                                                data-quick-id="{{ $item->id }}"
+                                                                title="{{ $item->nama_baju }}">
+                                                            <img src="{{ asset('storage/' . $item->gambar_baju) }}" alt="{{ $item->nama_baju }}">
+                                                            <span>{{ $item->nama_baju }}</span>
+                                                        </button>
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    {{-- Select Katalog Lengkap --}}
+                                    <div class="mb-2">
+                                        <select name="items[{{ $slotKey }}][pakaian_id]"
+                                                id="katalogSlot_{{ $slotKey }}"
+                                                class="form-select form-select-sm select-slot-katalog"
+                                                data-slot="{{ $slotKey }}">
+                                            <option value="">-- Semua item katalog --</option>
+                                            @if ($katalogCocok->isNotEmpty())
+                                                <optgroup label="Cocok ({{ $meta['title'] }})">
+                                                    @foreach ($katalogCocok as $item)
+                                                        <option value="{{ $item->id }}"
+                                                                data-nama="{{ $item->nama_baju }}"
+                                                                data-gambar="{{ str_contains($item->gambar_baju, '/') ? asset('storage/' . $item->gambar_baju) : '' }}"
+                                                                {{ (string) old("items.{$slotKey}.pakaian_id") === (string) $item->id ? 'selected' : '' }}>
+                                                            {{ $item->nama_baju }}
+                                                        </option>
+                                                    @endforeach
+                                                </optgroup>
+                                            @endif
+                                            @if ($katalogLain->isNotEmpty())
+                                                <optgroup label="Item Katalog Lainnya">
+                                                    @foreach ($katalogLain as $item)
+                                                        <option value="{{ $item->id }}"
+                                                                data-nama="{{ $item->nama_baju }}"
+                                                                data-gambar="{{ str_contains($item->gambar_baju, '/') ? asset('storage/' . $item->gambar_baju) : '' }}"
+                                                                {{ (string) old("items.{$slotKey}.pakaian_id") === (string) $item->id ? 'selected' : '' }}>
+                                                            {{ $item->nama_baju }} ({{ $item->label_jenis }})
+                                                        </option>
+                                                    @endforeach
+                                                </optgroup>
+                                            @endif
+                                        </select>
+                                    </div>
+
+                                    <input type="text"
+                                           name="items[{{ $slotKey }}][nama]"
+                                           class="form-control form-control-sm mt-auto"
+                                           placeholder="Nama (opsional): {{ $meta['placeholder'] }}"
+                                           value="{{ old("items.{$slotKey}.nama") }}">
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    {{-- Ringkasan Outfit & Tombol Render --}}
+                    <div class="mt-auto pt-2">
+                        <div class="p-3 rounded-4 mb-3" style="background: var(--fc-surface-soft); border: 1px solid var(--fc-border);">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small fw-bold"><i class="bi bi-check2-square me-1" style="color: var(--fc-accent);"></i>Ringkasan Outfit</span>
+                                <span id="badgeJumlahItem" class="badge rounded-pill text-bg-secondary">0 item</span>
+                            </div>
+                            <div id="teksRingkasanOutfit" class="small fc-muted">
+                                Belum ada item dipilih. Unggah atau pilih Atasan / Bawahan di atas.
+                            </div>
+                        </div>
+
                         <div class="mb-3">
-                            <label for="render_mode" class="form-label small fw-semibold text-muted mb-1">Mode Render</label>
-                            <select id="render_mode" name="render_mode" class="form-select form-select-sm">
-                                <option value="auto" selected>AI IDM-VTON (Auto Fallback)</option>
-                                <option value="fallback">Canvas 2D Cepat</option>
-                            </select>
+                            <input type="text" name="catatan_kecocokan" class="form-control form-control-sm"
+                                   placeholder="Catatan outfit (opsional), mis: Outfit kuliah santai" value="{{ old('catatan_kecocokan') }}">
                         </div>
-                    @endif
 
-                    <div class="mb-3">
-                        <label for="catatan_kecocokan" class="form-label small fw-semibold mb-1">Catatan (Opsional)</label>
-                        <textarea id="catatan_kecocokan" name="catatan_kecocokan" rows="2" class="form-control" placeholder="Contoh: Warna cocok dan potongan pas di bahu.">{{ old('catatan_kecocokan') }}</textarea>
+                        <button type="button" id="btnRenderOutfit" class="btn btn-fc-primary w-100 py-3 fw-bold d-flex align-items-center justify-content-center gap-2">
+                            <i class="bi bi-stars fs-5"></i>
+                            <span>Render Gabungan Outfit AI</span>
+                        </button>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
 
-                    <button type="submit" id="btnSubmitTryOn" class="btn btn-primary w-100 py-2" disabled>
-                        <span id="submitSpinner" class="spinner-border spinner-border-sm me-1 d-none" role="status" aria-hidden="true"></span>
-                        <i class="bi bi-check2-circle me-1" id="submitIcon"></i>
-                        <span id="submitBtnText">Simpan Sesi Try-On</span>
-                    </button>
-                </form>
+{{-- Fullscreen Interactive AI Loading Overlay --}}
+<div id="loadingAiBox" class="fc-render-overlay d-none" aria-live="polite">
+    <div class="fc-render-modal-box">
+        <div class="spinner-border mb-3" style="width: 3rem; height: 3rem; color: var(--fc-accent);" role="status">
+            <span class="visually-hidden">Memproses...</span>
+        </div>
+        <h5 class="fw-bold mb-1" id="teksLoadingAi">Memproses Outfit dengan AI...</h5>
+        <p class="small fc-muted mb-3" id="stepLoadingAi">Mengunggah foto tubuh dan item ke GPU Colab...</p>
+        <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill small fw-semibold" style="background: var(--fc-accent-soft); color: var(--fc-accent);">
+            <i class="bi bi-clock"></i>
+            <span id="timerLoadingAi">00:00</span>
+        </div>
+        <div class="fc-muted mt-3" style="font-size: 0.74rem;">Estimasi ±20–35 detik per item. Mohon jangan tutup halaman ini.</div>
+    </div>
+</div>
+
+{{-- HASIL RENDER AI TERBARU (Interactive Before–After Showcase) --}}
+@if ($hasilTerbaru && $hasilTerbaru->hasil_ai && str_contains($hasilTerbaru->hasil_ai, '/'))
+<div class="card mb-5 fc-animate fc-delay-3">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="fc-pulse-dot"></span>
+            <span class="fw-bold">Hasil Render AI Terbaru</span>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-fc-soft px-3"
+                    data-zoom-img="{{ asset('storage/' . $hasilTerbaru->hasil_ai) }}"
+                    data-zoom-title="Hasil Render AI Terbaru">
+                <i class="bi bi-arrows-fullscreen me-1"></i>Perbesar
+            </button>
+            <a href="{{ asset('storage/' . $hasilTerbaru->hasil_ai) }}" download class="btn btn-sm btn-fc-primary px-3">
+                <i class="bi bi-download me-1"></i>Unduh Hasil
+            </a>
+        </div>
+    </div>
+    <div class="card-body p-3 p-lg-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-6">
+                @if ($hasilTerbaru->foto_kamera && str_contains($hasilTerbaru->foto_kamera, '/'))
+                    <div class="fc-ba-wrap mx-auto" style="max-width: 440px;">
+                        <img src="{{ asset('storage/' . $hasilTerbaru->foto_kamera) }}" class="fc-ba-img" alt="Foto Awal">
+                        <div class="fc-ba-after-layer">
+                            <img src="{{ asset('storage/' . $hasilTerbaru->hasil_ai) }}" class="fc-ba-img" alt="Hasil Render AI">
+                        </div>
+                        <div class="fc-ba-line">
+                            <div class="fc-ba-knob"><i class="bi bi-arrows-expand-vertical" style="transform: rotate(90deg);"></i></div>
+                        </div>
+                        <span class="fc-ba-pill fc-ba-pill-left">Before</span>
+                        <span class="fc-ba-pill fc-ba-pill-right">Hasil AI</span>
+                    </div>
+                    <div class="mx-auto mt-2" style="max-width: 440px;">
+                        <input type="range" class="form-range fc-ba-range" min="0" max="100" value="50" aria-label="Geser Before After">
+                        <div class="text-center small fc-muted"><i class="bi bi-hand-index-thumb me-1"></i>Geser garis di tengah untuk melihat perbandingan Before–After</div>
+                    </div>
+                @else
+                    <div class="text-center">
+                        <img src="{{ asset('storage/' . $hasilTerbaru->hasil_ai) }}" alt="Hasil Render AI" class="img-fluid rounded-4 border" style="max-height: 440px;">
+                    </div>
+                @endif
+            </div>
+
+            <div class="col-lg-6">
+                <div class="small fw-bold text-uppercase mb-2" style="color: var(--fc-accent); letter-spacing: 0.05em;">Item yang Dikenakan</div>
+                @if (!empty($hasilTerbaru->daftar_item) && is_array($hasilTerbaru->daftar_item))
+                    <div class="row g-2 mb-3">
+                        @foreach ($hasilTerbaru->daftar_item as $it)
+                            <div class="col-6">
+                                <div class="p-2 rounded-4 border d-flex align-items-center gap-2" style="background: var(--fc-surface-soft);">
+                                    @if (!empty($it['gambar']) && str_contains($it['gambar'], '/'))
+                                        <img src="{{ asset('storage/' . $it['gambar']) }}" alt="{{ $it['nama'] ?? 'Item' }}"
+                                             class="rounded-3 border bg-white" style="width: 54px; height: 54px; object-fit: contain; padding: 3px; cursor: zoom-in;"
+                                             data-zoom-img="{{ asset('storage/' . $it['gambar']) }}"
+                                             data-zoom-title="{{ $it['nama'] ?? 'Item' }}">
+                                    @endif
+                                    <div class="overflow-hidden">
+                                        <span class="badge rounded-pill mb-1" style="background: var(--fc-accent-soft); color: var(--fc-accent); font-size: 0.66rem;">
+                                            {{ $it['label'] ?? $it['slot'] ?? 'Item' }}
+                                        </span>
+                                        <div class="small fw-bold text-truncate">{{ $it['nama'] ?? '-' }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @elseif ($hasilTerbaru->pakaian?->gambar_baju && str_contains($hasilTerbaru->pakaian->gambar_baju, '/'))
+                    <img src="{{ asset('storage/' . $hasilTerbaru->pakaian->gambar_baju) }}" alt="Item" class="rounded-3 border mb-3" style="max-height: 150px;">
+                @endif
+
+                <div class="p-3 rounded-4 border mb-3" style="background: var(--fc-surface-soft);">
+                    <div class="small fc-muted mb-1"><i class="bi bi-chat-left-text me-1"></i>Catatan Kecocokan</div>
+                    <div class="fw-semibold">{{ $hasilTerbaru->catatan_kecocokan ?: 'Belum ada catatan ditambahkan.' }}</div>
+                </div>
+
+                <div class="small fc-muted">
+                    <i class="bi bi-calendar3 me-1"></i>Dirender pada {{ $hasilTerbaru->created_at?->format('d M Y, H:i') }}
+                </div>
             </div>
         </div>
     </div>
 </div>
+@endif
 
-<!-- Canvas tersembunyi -->
-<canvas id="rawCanvas" class="d-none"></canvas>
-<canvas id="compositeCanvas" class="d-none"></canvas>
-
-<!-- Lookbook Riwayat Try-On -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+{{-- GALERI LOOKBOOK RIWAYAT TRY-ON --}}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 fc-animate">
     <div>
-        <h2 class="h5 fw-bold mb-0">Riwayat Try-On</h2>
-        <p class="small text-muted mb-0">Klik gambar untuk membandingkan Before &amp; After secara langsung.</p>
+        <h2 class="h5 fw-bold mb-0">Lookbook Riwayat Try-On {{ $penggunaAktif->role === 'admin' ? '(Semua Pengguna)' : 'Anda' }}</h2>
+        <p class="small fc-muted mb-0">Klik <strong>Before–After</strong> untuk membandingkan hasil secara interaktif.</p>
     </div>
-    <span class="badge rounded-pill bg-white border text-dark px-3 py-2">{{ $riwayatList->count() }} Sesi</span>
+
+    <div class="d-flex align-items-center gap-2">
+        @if (count($sesiList) > 0)
+            <div class="input-group input-group-sm" style="width: 220px;">
+                <span class="input-group-text bg-transparent border-end-0"><i class="bi bi-search fc-muted"></i></span>
+                <input type="text" class="form-control border-start-0" placeholder="Cari riwayat..."
+                       data-live-search=".lookbook-item" data-live-empty="lookbookEmptySearch">
+            </div>
+        @endif
+        <span class="badge rounded-pill px-3 py-2 border" style="background: var(--fc-surface); color: var(--fc-ink);">{{ count($sesiList) }} Sesi</span>
+    </div>
 </div>
 
-@if ($riwayatList->isEmpty())
+@if (count($sesiList) === 0)
     <div class="card">
-        <div class="card-body text-center py-5 text-muted">
-            <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light mb-3" style="width: 56px; height: 56px;">
-                <i class="bi bi-images fs-4 text-secondary"></i>
-            </div>
-            <div class="fw-semibold text-dark mb-1">Belum ada riwayat sesi virtual try-on</div>
-            <p class="small text-muted mb-0">Ambil foto di studio di atas untuk melihat hasil try-on Anda tersimpan di sini.</p>
+        <div class="card-body text-center py-5">
+            <i class="bi bi-images fs-1 fc-muted d-block mb-2"></i>
+            <h6 class="fw-bold mb-1">Belum Ada Riwayat Try-On</h6>
+            <p class="small fc-muted mb-0">Pilih Atasan atau Bawahan di Studio atas lalu klik Render untuk melihat hasil pertama Anda di sini.</p>
         </div>
     </div>
 @else
     <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4">
-        @foreach ($riwayatList as $sesi)
+        @foreach ($sesiList as $sesi)
             @php
-                $beforeUrl = asset('storage/' . $sesi->foto_kamera);
-                $afterUrl = $sesi->hasil_ai ? asset('storage/' . $sesi->hasil_ai) : $beforeUrl;
-                $downloadUrl = route('sesi-coba.download', $sesi);
+                $beforeUrl = ($sesi->foto_kamera && str_contains($sesi->foto_kamera, '/')) ? asset('storage/' . $sesi->foto_kamera) : '';
+                $afterUrl = ($sesi->hasil_ai && str_contains($sesi->hasil_ai, '/')) ? asset('storage/' . $sesi->hasil_ai) : '';
+                $itemSummary = !empty($sesi->daftar_item) && is_array($sesi->daftar_item)
+                    ? collect($sesi->daftar_item)->pluck('nama')->filter()->implode(' + ')
+                    : ($sesi->pakaian?->nama_baju ?? 'Outfit Try-On');
             @endphp
-            <div class="col">
-                <div class="card h-100 card-hover lookbook-card">
-                    <div class="lookbook-media">
-                        <img src="{{ $afterUrl }}" alt="{{ $sesi->pakaian->nama_baju }}">
-                        <span class="badge rounded-pill lookbook-badge {{ $sesi->status === 'selesai_ai' ? 'bg-success' : 'bg-dark bg-opacity-75' }}">
-                            {{ $sesi->status === 'selesai_ai' ? 'AI IDM-VTON' : 'Canvas 2D' }}
-                        </span>
-                        <button type="button"
-                                class="btn btn-sm lookbook-compare-btn btn-open-compare"
-                                data-before="{{ $beforeUrl }}"
-                                data-after="{{ $afterUrl }}"
-                                data-title="{{ $sesi->pakaian->nama_baju }}"
-                                data-user="{{ $sesi->pengguna->nama }}"
-                                data-status="{{ $sesi->status === 'selesai_ai' ? 'AI IDM-VTON' : 'Canvas 2D' }}"
-                                data-note="{{ $sesi->catatan_kecocokan ?: '-' }}"
-                                data-download="{{ $downloadUrl }}">
-                            <i class="bi bi-layout-split me-1"></i> Before–After
-                        </button>
+            <div class="col lookbook-item" data-search-text="{{ $itemSummary }} {{ $sesi->pengguna?->nama }} {{ $sesi->catatan_kecocokan }}">
+                <div class="card h-100 fc-card-hover overflow-hidden">
+                    <div class="fc-media-frame">
+                        @if ($afterUrl)
+                            <img src="{{ $afterUrl }}" alt="{{ $itemSummary }}" style="cursor: zoom-in;"
+                                 data-zoom-img="{{ $afterUrl }}" data-zoom-title="{{ $itemSummary }}">
+                        @elseif ($beforeUrl)
+                            <img src="{{ $beforeUrl }}" alt="{{ $itemSummary }}">
+                        @else
+                            <div class="h-100 d-flex align-items-center justify-content-center fc-muted small">Tidak ada gambar</div>
+                        @endif
+
+                        @if ($beforeUrl && $afterUrl)
+                            <button type="button" class="fc-media-overlay-btn"
+                                    data-open-ba
+                                    data-before="{{ $beforeUrl }}"
+                                    data-after="{{ $afterUrl }}"
+                                    data-title="{{ $itemSummary }}"
+                                    data-sub="{{ ($sesi->pengguna?->nama ?? '') . ' • ' . ($sesi->created_at?->format('d M Y, H:i') ?? '') }}">
+                                <i class="bi bi-layout-split me-1"></i>Before–After
+                            </button>
+                        @endif
                     </div>
 
                     <div class="card-body d-flex flex-column p-3">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                            <h6 class="fw-bold mb-0">{{ $sesi->pakaian->nama_baju }}</h6>
-                            <span class="badge bg-light text-dark border fw-medium">{{ $sesi->pakaian->sumber_marketplace }}</span>
-                        </div>
-
-                        <div class="small text-muted mb-2">
-                            <a href="{{ route('pengguna.show', $sesi->pengguna->id) }}" class="text-decoration-none fw-semibold text-accent">
-                                {{ $sesi->pengguna->nama }}
-                            </a>
-                            &bull; {{ $sesi->created_at?->format('d M Y, H:i') }}
-                        </div>
-
-                        @if ($sesi->pakaian->kategori->isNotEmpty())
-                            <div class="d-flex flex-wrap gap-1 mb-2">
-                                @foreach ($sesi->pakaian->kategori as $kat)
-                                    <span class="badge bg-accent-soft fw-medium">{{ $kat->nama_kategori }}</span>
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            @if (!empty($sesi->daftar_item) && is_array($sesi->daftar_item))
+                                @foreach ($sesi->daftar_item as $it)
+                                    <span class="badge rounded-pill" style="background: var(--fc-accent-soft); color: var(--fc-accent); font-size: 0.7rem;">
+                                        {{ $it['label'] ?? $it['slot'] ?? 'Item' }}: {{ $it['nama'] ?? '-' }}
+                                    </span>
                                 @endforeach
-                            </div>
-                        @endif
+                            @else
+                                <span class="badge rounded-pill" style="background: var(--fc-accent-soft); color: var(--fc-accent); font-size: 0.7rem;">
+                                    {{ $sesi->pakaian?->nama_baju ?? 'Outfit' }}
+                                </span>
+                            @endif
+                        </div>
 
-                        <p class="small text-secondary mb-3 flex-grow-1">
-                            {{ $sesi->catatan_kecocokan ?: 'Belum ada catatan kecocokan.' }}
+                        <div class="small fc-muted mb-2">
+                            @if ($sesi->pengguna)
+                                <a href="/pengguna/{{ $sesi->pengguna->id }}" class="fw-semibold text-decoration-none">{{ $sesi->pengguna->nama }}</a>
+                                &middot;
+                            @endif
+                            {{ $sesi->created_at?->format('d M Y, H:i') }}
+                        </div>
+
+                        <p class="small fc-muted mb-3 flex-grow-1">
+                            {{ $sesi->catatan_kecocokan ?: 'Tidak ada catatan.' }}
                         </p>
 
-                        <div class="d-flex align-items-center justify-content-between pt-2 border-top gap-2">
-                            <a href="{{ $downloadUrl }}" class="btn btn-sm btn-light border flex-grow-1">
-                                <i class="bi bi-download me-1"></i> Unduh
-                            </a>
-                            <button type="button"
-                                    class="btn btn-sm btn-light border btn-edit-note"
-                                    data-action="{{ route('sesi-coba.update', $sesi) }}"
-                                    data-note="{{ $sesi->catatan_kecocokan }}"
-                                    data-title="{{ $sesi->pakaian->nama_baju }}"
-                                    title="Edit Catatan">
-                                <i class="bi bi-pencil"></i>
-                            </button>
-                            <form action="{{ route('sesi-coba.destroy', $sesi) }}" method="POST" class="d-inline"
-                                  onsubmit="return confirm('Hapus riwayat sesi ini beserta file gambarnya?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-light border text-danger" title="Hapus">
-                                    <i class="bi bi-trash"></i>
+                        <div class="d-flex gap-2 pt-2 border-top">
+                            @if ($afterUrl)
+                                <a href="{{ $afterUrl }}" download class="btn btn-sm btn-fc-soft flex-grow-1">
+                                    <i class="bi bi-download me-1"></i>Unduh
+                                </a>
+                            @endif
+                            @if ($beforeUrl && $afterUrl)
+                                <button type="button" class="btn btn-sm btn-fc-primary px-3"
+                                        data-open-ba
+                                        data-before="{{ $beforeUrl }}"
+                                        data-after="{{ $afterUrl }}"
+                                        data-title="{{ $itemSummary }}"
+                                        data-sub="{{ ($sesi->pengguna?->nama ?? '') . ' • ' . ($sesi->created_at?->format('d M Y, H:i') ?? '') }}">
+                                    <i class="bi bi-sliders2-vertical"></i>
                                 </button>
-                            </form>
+                            @endif
                         </div>
                     </div>
                 </div>
             </div>
         @endforeach
     </div>
+
+    <div id="lookbookEmptySearch" class="card d-none mt-3">
+        <div class="card-body text-center py-4 fc-muted small">
+            Tidak ada riwayat yang cocok dengan pencarian Anda.
+        </div>
+    </div>
 @endif
 
-<!-- Modal Perbandingan Before-After -->
-<div class="modal fade" id="compareModal" tabindex="-1" aria-labelledby="compareModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-4">
-            <div class="modal-header border-0 pb-0">
-                <div>
-                    <h5 class="modal-title fw-bold mb-0" id="compareModalLabel">Perbandingan Before–After</h5>
-                    <div class="small text-muted" id="compareModalSubtitle"></div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <div class="modal-body">
-                <div class="ba-container mb-3" id="modalBaContainer">
-                    <img id="modalBaBefore" class="ba-image" alt="Before">
-                    <div class="ba-after-wrapper" id="modalBaAfterWrapper">
-                        <img id="modalBaAfter" class="ba-image" alt="After">
-                    </div>
-                    <div class="ba-divider" id="modalBaDivider">
-                        <div class="ba-handle"><i class="bi bi-arrows-expand-vertical" style="transform: rotate(90deg);"></i></div>
-                    </div>
-                    <span class="ba-label ba-label-before">Before</span>
-                    <span class="ba-label ba-label-after">After</span>
-                </div>
-
-                <input type="range" class="form-range mb-3" id="modalBaRange" min="0" max="100" value="50" aria-label="Geser perbandingan">
-
-                <div class="bg-light rounded-3 p-3 small">
-                    <div class="mb-1"><strong>Mode:</strong> <span id="compareModalStatus"></span></div>
-                    <div><strong>Catatan:</strong> <span id="compareModalNote"></span></div>
-                </div>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Tutup</button>
-                <a id="compareModalDownload" href="#" class="btn btn-primary">
-                    <i class="bi bi-download me-1"></i> Unduh Hasil
-                </a>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal Edit Catatan -->
-<div class="modal fade" id="editNoteModal" tabindex="-1" aria-labelledby="editNoteModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-4">
-            <form id="editNoteForm" method="POST">
-                @csrf
-                @method('PATCH')
-                <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold" id="editNoteModalLabel">Edit Catatan</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="small text-muted mb-2" id="editNoteGarmentName"></p>
-                    <textarea id="editNoteTextarea" name="catatan_kecocokan" rows="3" class="form-control" maxlength="1000" placeholder="Tulis catatan kecocokan..."></textarea>
-                </div>
-                <div class="modal-footer border-0 pt-0">
-                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary">Simpan</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+<canvas id="canvasTangkap" class="d-none"></canvas>
 @endsection
 
 @section('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const hasReplicateToken = @json((bool) config('services.replicate.token'));
+    const formTryOn = document.getElementById('formTryOn');
+    const inputModeTubuh = document.getElementById('inputModeTubuh');
+    const inputFotoKamera = document.getElementById('inputFotoKamera');
+    const wrapSimpanProfil = document.getElementById('wrapSimpanProfil');
+    const punyaFotoProfil = @json($punyaFotoProfil);
 
-    const studioViewport = document.getElementById('studioViewport');
-    const video = document.getElementById('cameraVideo');
-    const uploadedBodyPreview = document.getElementById('uploadedBodyPreview');
-    const placeholder = document.getElementById('cameraPlaceholder');
-    const garmentOverlay = document.getElementById('garmentOverlay');
-    const dragHintPill = document.getElementById('dragHintPill');
-    const studioLoadingOverlay = document.getElementById('studioLoadingOverlay');
-    const loadingTitle = document.getElementById('loadingTitle');
-    const loadingSubtitle = document.getElementById('loadingSubtitle');
+    const slotNames = {
+        upper_body: 'Atasan',
+        lower_body: 'Bawahan',
+    };
 
-    const btnStart = document.getElementById('btnStartCamera');
-    const btnStop = document.getElementById('btnStopCamera');
-    const btnClearPhoto = document.getElementById('btnClearPhoto');
-    const btnUseProfilePhoto = document.getElementById('btnUseProfilePhoto');
-    const toggleMirror = document.getElementById('toggleMirror');
-    const toggleAutoBlend = document.getElementById('toggleAutoBlend');
-    const fallbackPhotoInput = document.getElementById('fallbackPhotoInput');
+    // --- 1. TAB SUMBER FOTO TUBUH ---
+    document.getElementById('tabTubuhProfil').addEventListener('shown.bs.tab', () => {
+        inputModeTubuh.value = 'profil';
+        wrapSimpanProfil.classList.add('d-none');
+    });
+    document.getElementById('tabTubuhKamera').addEventListener('shown.bs.tab', () => {
+        inputModeTubuh.value = 'kamera';
+        wrapSimpanProfil.classList.remove('d-none');
+    });
+    document.getElementById('tabTubuhUpload').addEventListener('shown.bs.tab', () => {
+        inputModeTubuh.value = 'upload';
+        wrapSimpanProfil.classList.remove('d-none');
+    });
 
-    const penggunaSelect = document.getElementById('pengguna_id');
-    const pakaianSelect = document.getElementById('pakaian_id');
-    const garmentChips = document.querySelectorAll('.garment-chip');
-    const svgNotice = document.getElementById('svgNotice');
-
-    const rangeScale = document.getElementById('rangeScale');
-    const rangeX = document.getElementById('rangeX');
-    const rangeY = document.getElementById('rangeY');
-    const valScale = document.getElementById('valScale');
-    const valX = document.getElementById('valX');
-    const valY = document.getElementById('valY');
-    const btnResetOverlay = document.getElementById('btnResetOverlay');
-
-    const btnCapture = document.getElementById('btnCapture');
-    const btnDownloadPreview = document.getElementById('btnDownloadPreview');
-    const btnSubmit = document.getElementById('btnSubmitTryOn');
-    const tryOnForm = document.getElementById('tryOnForm');
-    const renderModeSelect = document.getElementById('render_mode');
-    const submitSpinner = document.getElementById('submitSpinner');
-    const submitIcon = document.getElementById('submitIcon');
-    const submitBtnText = document.getElementById('submitBtnText');
-
-    const rawCanvas = document.getElementById('rawCanvas');
-    const compositeCanvas = document.getElementById('compositeCanvas');
-    const fotoKameraInput = document.getElementById('fotoKameraBase64');
-    const hasilCanvasInput = document.getElementById('hasilCanvasBase64');
-    const capturePreviewWrapper = document.getElementById('capturePreviewWrapper');
-
-    const studioBaBefore = document.getElementById('studioBaBefore');
-    const studioBaAfter = document.getElementById('studioBaAfter');
-
-    let mediaStream = null;
-    let activeMode = 'none';
-
-    function bindBeforeAfterSlider(containerId, afterWrapperId, dividerId, rangeInputId) {
-        const container = document.getElementById(containerId);
-        const afterWrapper = document.getElementById(afterWrapperId);
-        const divider = document.getElementById(dividerId);
-        const rangeInput = document.getElementById(rangeInputId);
-
-        function applySplit(val) {
-            const clamped = Math.max(0, Math.min(100, Number(val)));
-            afterWrapper.style.clipPath = `inset(0 0 0 ${clamped}%)`;
-            divider.style.left = `${clamped}%`;
-            rangeInput.value = clamped;
+    // Preview Upload Foto Tubuh Lain
+    const inputTubuhUpload = document.getElementById('inputTubuhUpload');
+    const previewTubuhWrap = document.getElementById('previewTubuhWrap');
+    const previewTubuhImg = document.getElementById('previewTubuhImg');
+    inputTubuhUpload.addEventListener('change', () => {
+        if (inputTubuhUpload.files && inputTubuhUpload.files[0]) {
+            previewTubuhImg.src = URL.createObjectURL(inputTubuhUpload.files[0]);
+            previewTubuhWrap.classList.remove('d-none');
         }
-
-        rangeInput.addEventListener('input', () => applySplit(rangeInput.value));
-
-        let dragging = false;
-        function updateFromPointer(clientX) {
-            const rect = container.getBoundingClientRect();
-            if (rect.width <= 0) return;
-            applySplit(((clientX - rect.left) / rect.width) * 100);
-        }
-
-        container.addEventListener('pointerdown', (e) => {
-            dragging = true;
-            container.setPointerCapture(e.pointerId);
-            updateFromPointer(e.clientX);
-        });
-        container.addEventListener('pointermove', (e) => {
-            if (dragging) updateFromPointer(e.clientX);
-        });
-        container.addEventListener('pointerup', () => { dragging = false; });
-        container.addEventListener('pointercancel', () => { dragging = false; });
-
-        return applySplit;
-    }
-
-    const setStudioBaSplit = bindBeforeAfterSlider('studioBaContainer', 'studioBaAfterWrapper', 'studioBaDivider', 'studioBaRange');
-    const setModalBaSplit = bindBeforeAfterSlider('modalBaContainer', 'modalBaAfterWrapper', 'modalBaDivider', 'modalBaRange');
-
-    function updateOverlayStyle() {
-        const scale = parseInt(rangeScale.value, 10);
-        const posX = parseInt(rangeX.value, 10);
-        const posY = parseInt(rangeY.value, 10);
-
-        valScale.textContent = scale + '%';
-        valX.textContent = posX + '%';
-        valY.textContent = posY + '%';
-
-        garmentOverlay.style.width = scale + '%';
-        garmentOverlay.style.left = posX + '%';
-        garmentOverlay.style.top = posY + '%';
-        garmentOverlay.style.transform = 'translate(-50%, -50%)';
-        garmentOverlay.classList.toggle('garment-multiply', toggleAutoBlend.checked);
-    }
-
-    // Geser baju langsung di layar studio (sinkron dengan slider X & Y)
-    let isDraggingGarment = false;
-    garmentOverlay.addEventListener('pointerdown', function (e) {
-        isDraggingGarment = true;
-        garmentOverlay.setPointerCapture(e.pointerId);
-        e.preventDefault();
-    });
-    garmentOverlay.addEventListener('pointermove', function (e) {
-        if (!isDraggingGarment) return;
-        const rect = studioViewport.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        const nextX = Math.round(Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100)));
-        const nextY = Math.round(Math.max(10, Math.min(90, ((e.clientY - rect.top) / rect.height) * 100)));
-        rangeX.value = nextX;
-        rangeY.value = nextY;
-        updateOverlayStyle();
-    });
-    garmentOverlay.addEventListener('pointerup', () => { isDraggingGarment = false; });
-    garmentOverlay.addEventListener('pointercancel', () => { isDraggingGarment = false; });
-
-    function updateSelectedGarment() {
-        const selectedOption = pakaianSelect.options[pakaianSelect.selectedIndex];
-        const imgUrl = selectedOption ? selectedOption.getAttribute('data-img') : null;
-        const selectedId = pakaianSelect.value;
-
-        garmentChips.forEach(chip => {
-            chip.classList.toggle('active', chip.dataset.id === selectedId);
-        });
-
-        if (imgUrl) {
-            garmentOverlay.crossOrigin = 'anonymous';
-            garmentOverlay.src = imgUrl;
-            garmentOverlay.classList.remove('d-none');
-            dragHintPill.classList.remove('d-none');
-            svgNotice.classList.toggle('d-none', selectedOption.getAttribute('data-is-svg') !== '1');
-            updateOverlayStyle();
-        } else {
-            garmentOverlay.removeAttribute('src');
-            garmentOverlay.classList.add('d-none');
-            dragHintPill.classList.add('d-none');
-            svgNotice.classList.add('d-none');
-        }
-    }
-
-    garmentChips.forEach(chip => {
-        chip.addEventListener('click', function () {
-            pakaianSelect.value = chip.dataset.id;
-            updateSelectedGarment();
-        });
     });
 
-    function updateProfilePhotoButton() {
-        const selectedOption = penggunaSelect.options[penggunaSelect.selectedIndex];
-        const profilePhotoUrl = selectedOption ? selectedOption.getAttribute('data-foto-tubuh') : '';
-        if (profilePhotoUrl) {
-            btnUseProfilePhoto.dataset.url = profilePhotoUrl;
-            btnUseProfilePhoto.classList.remove('d-none');
-        } else {
-            btnUseProfilePhoto.dataset.url = '';
-            btnUseProfilePhoto.classList.add('d-none');
-        }
-    }
+    // --- 2. KAMERA LIVE (CERMIN + PANDUAN + TIMER 3 DETIK) ---
+    const video = document.getElementById('videoKamera');
+    const infoKamera = document.getElementById('infoKamera');
+    const panduanBadan = document.getElementById('panduanBadan');
+    const togglePanduan = document.getElementById('togglePanduan');
+    const countdownOverlay = document.getElementById('countdownOverlay');
+    const btnMulai = document.getElementById('btnMulaiKamera');
+    const btnMatikan = document.getElementById('btnMatikanKamera');
+    const btnJepret = document.getElementById('btnJepretKamera');
+    const btnTimer = document.getElementById('btnTimerKamera');
+    const previewKameraWrap = document.getElementById('previewKameraWrap');
+    const previewKameraImg = document.getElementById('previewKameraImg');
+    let streamAktif = null;
+    let sedangCountdown = false;
 
-    function showUploadedBodyImage(url) {
-        stopCamera();
-        uploadedBodyPreview.crossOrigin = 'anonymous';
-        uploadedBodyPreview.src = url;
-        uploadedBodyPreview.classList.remove('d-none');
-        placeholder.classList.add('d-none');
-        btnClearPhoto.classList.remove('d-none');
-        activeMode = 'image';
-    }
-
-    function loadBodyImageFile(file) {
-        if (!file || !file.type.startsWith('image/')) return;
-        const reader = new FileReader();
-        reader.onload = (evt) => showUploadedBodyImage(evt.target.result);
-        reader.readAsDataURL(file);
-    }
-
-    // Drag & Drop foto langsung ke area studio
-    ['dragenter', 'dragover'].forEach(evtName => {
-        studioViewport.addEventListener(evtName, function (e) {
-            e.preventDefault();
-            studioViewport.classList.add('drag-over');
-        });
-    });
-    ['dragleave', 'drop'].forEach(evtName => {
-        studioViewport.addEventListener(evtName, function (e) {
-            e.preventDefault();
-            studioViewport.classList.remove('drag-over');
-        });
-    });
-    studioViewport.addEventListener('drop', function (e) {
-        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        loadBodyImageFile(file);
+    togglePanduan.addEventListener('change', () => {
+        if (streamAktif) panduanBadan.classList.toggle('d-none', !togglePanduan.checked);
     });
 
-    async function startCamera() {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            alert('Browser tidak mendukung kamera. Gunakan tombol Galeri untuk memilih foto.');
-            return;
-        }
-
+    btnMulai.addEventListener('click', async () => {
         try {
-            mediaStream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } },
-                audio: false
+            streamAktif = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 1280 } },
+                audio: false,
             });
-            video.srcObject = mediaStream;
-            video.classList.remove('d-none');
-            uploadedBodyPreview.classList.add('d-none');
-            placeholder.classList.add('d-none');
-            btnClearPhoto.classList.add('d-none');
-            activeMode = 'camera';
-
-            btnStart.classList.add('d-none');
-            btnStop.classList.remove('d-none');
+            video.srcObject = streamAktif;
+            await video.play();
+            infoKamera.classList.add('d-none');
+            panduanBadan.classList.toggle('d-none', !togglePanduan.checked);
+            btnMulai.disabled = true;
+            btnMatikan.disabled = false;
+            btnJepret.disabled = false;
+            btnTimer.disabled = false;
         } catch (err) {
-            alert('Tidak dapat mengakses kamera: ' + err.message);
+            alert('Kamera tidak dapat diakses. Pastikan izin kamera aktif di browser.');
         }
+    });
+
+    function matikanKamera() {
+        if (streamAktif) {
+            streamAktif.getTracks().forEach(t => t.stop());
+            video.srcObject = null;
+            streamAktif = null;
+        }
+        infoKamera.classList.remove('d-none');
+        panduanBadan.classList.add('d-none');
+        countdownOverlay.classList.add('d-none');
+        btnMulai.disabled = false;
+        btnMatikan.disabled = true;
+        btnJepret.disabled = true;
+        btnTimer.disabled = true;
     }
+    btnMatikan.addEventListener('click', matikanKamera);
+    window.addEventListener('beforeunload', matikanKamera);
 
-    function stopCamera() {
-        if (mediaStream) {
-            mediaStream.getTracks().forEach(track => track.stop());
-            mediaStream = null;
-        }
-        video.srcObject = null;
-        video.classList.add('d-none');
-        if (activeMode === 'camera') {
-            placeholder.classList.remove('d-none');
-            activeMode = 'none';
-        }
-        btnStart.classList.remove('d-none');
-        btnStop.classList.add('d-none');
-    }
-
-    function resetStudioViewport() {
-        stopCamera();
-        uploadedBodyPreview.removeAttribute('src');
-        uploadedBodyPreview.classList.add('d-none');
-        fallbackPhotoInput.value = '';
-        placeholder.classList.remove('d-none');
-        btnClearPhoto.classList.add('d-none');
-        activeMode = 'none';
-    }
-
-    toggleMirror.addEventListener('change', () => {
-        video.classList.toggle('studio-mirror', toggleMirror.checked);
-    });
-
-    fallbackPhotoInput.addEventListener('change', function (e) {
-        const file = e.target.files && e.target.files[0];
-        loadBodyImageFile(file);
-    });
-
-    btnUseProfilePhoto.addEventListener('click', () => {
-        if (btnUseProfilePhoto.dataset.url) {
-            showUploadedBodyImage(btnUseProfilePhoto.dataset.url);
-        }
-    });
-
-    btnClearPhoto.addEventListener('click', resetStudioViewport);
-    btnStart.addEventListener('click', startCamera);
-    btnStop.addEventListener('click', stopCamera);
-
-    penggunaSelect.addEventListener('change', updateProfilePhotoButton);
-    pakaianSelect.addEventListener('change', updateSelectedGarment);
-    rangeScale.addEventListener('input', updateOverlayStyle);
-    rangeX.addEventListener('input', updateOverlayStyle);
-    rangeY.addEventListener('input', updateOverlayStyle);
-    toggleAutoBlend.addEventListener('change', updateOverlayStyle);
-
-    btnResetOverlay.addEventListener('click', function () {
-        rangeScale.value = 55;
-        rangeX.value = 50;
-        rangeY.value = 52;
-        toggleAutoBlend.checked = true;
-        updateOverlayStyle();
-    });
-
-    btnCapture.addEventListener('click', function () {
-        if (activeMode === 'none') {
-            alert('Nyalakan kamera atau pilih foto dari galeri terlebih dahulu.');
-            return;
-        }
-        if (!pakaianSelect.value) {
-            alert('Pilih pakaian yang ingin dicoba terlebih dahulu.');
-            return;
-        }
-
-        const width = activeMode === 'camera' ? (video.videoWidth || 800) : (uploadedBodyPreview.naturalWidth || 800);
-        const height = activeMode === 'camera' ? (video.videoHeight || 600) : (uploadedBodyPreview.naturalHeight || 600);
-
-        rawCanvas.width = width;
-        rawCanvas.height = height;
-        const rawCtx = rawCanvas.getContext('2d');
-
-        if (activeMode === 'camera' && toggleMirror.checked) {
-            rawCtx.save();
-            rawCtx.translate(width, 0);
-            rawCtx.scale(-1, 1);
-            rawCtx.drawImage(video, 0, 0, width, height);
-            rawCtx.restore();
-        } else if (activeMode === 'camera') {
-            rawCtx.drawImage(video, 0, 0, width, height);
+    function tangkapFrameKamera() {
+        if (!streamAktif || video.readyState < 2) return;
+        const vw = video.videoWidth || 720;
+        const vh = video.videoHeight || 960;
+        const targetRatio = 3 / 4;
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+        if (vw / vh > targetRatio) {
+            sw = vh * targetRatio;
+            sx = (vw - sw) / 2;
         } else {
-            rawCtx.drawImage(uploadedBodyPreview, 0, 0, width, height);
+            sh = vw / targetRatio;
+            sy = (vh - sh) / 2;
         }
 
-        const rawDataUrl = rawCanvas.toDataURL('image/png');
-        fotoKameraInput.value = rawDataUrl;
+        const c = document.getElementById('canvasTangkap');
+        c.width = 768;
+        c.height = 1024;
+        const ctx = c.getContext('2d');
+        ctx.save();
+        ctx.translate(c.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        ctx.restore();
 
-        compositeCanvas.width = width;
-        compositeCanvas.height = height;
-        const compCtx = compositeCanvas.getContext('2d');
-        compCtx.drawImage(rawCanvas, 0, 0);
+        const dataUrl = c.toDataURL('image/jpeg', 0.92);
+        inputFotoKamera.value = dataUrl;
+        previewKameraImg.src = dataUrl;
+        previewKameraWrap.classList.remove('d-none');
+    }
 
-        if (garmentOverlay.complete && garmentOverlay.naturalWidth > 0) {
-            const scaleRatio = parseInt(rangeScale.value, 10) / 100;
-            const targetW = width * scaleRatio;
-            const targetH = targetW * (garmentOverlay.naturalHeight / garmentOverlay.naturalWidth);
-            const centerX = (parseInt(rangeX.value, 10) / 100) * width;
-            const centerY = (parseInt(rangeY.value, 10) / 100) * height;
-
-            compCtx.save();
-            if (toggleAutoBlend.checked) compCtx.globalCompositeOperation = 'multiply';
-            compCtx.drawImage(garmentOverlay, centerX - targetW / 2, centerY - targetH / 2, targetW, targetH);
-            compCtx.restore();
-        }
-
-        const compositeDataUrl = compositeCanvas.toDataURL('image/png');
-        hasilCanvasInput.value = compositeDataUrl;
-
-        studioBaBefore.src = rawDataUrl;
-        studioBaAfter.src = compositeDataUrl;
-        setStudioBaSplit(50);
-        capturePreviewWrapper.classList.remove('d-none');
-        btnSubmit.disabled = false;
+    btnJepret.addEventListener('click', () => {
+        if (!sedangCountdown) tangkapFrameKamera();
     });
 
-    btnDownloadPreview.addEventListener('click', function () {
-        if (!hasilCanvasInput.value) return;
-        const link = document.createElement('a');
-        link.href = hasilCanvasInput.value;
-        link.download = 'virtual-fitcheck-pratinjau.png';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+    btnTimer.addEventListener('click', () => {
+        if (sedangCountdown || !streamAktif) return;
+        sedangCountdown = true;
+        btnJepret.disabled = true;
+        btnTimer.disabled = true;
+
+        let detik = 3;
+        countdownOverlay.textContent = String(detik);
+        countdownOverlay.classList.remove('d-none');
+
+        const iv = setInterval(() => {
+            detik--;
+            if (detik > 0) {
+                countdownOverlay.textContent = String(detik);
+            } else {
+                clearInterval(iv);
+                countdownOverlay.classList.add('d-none');
+                sedangCountdown = false;
+                if (streamAktif) {
+                    tangkapFrameKamera();
+                    btnJepret.disabled = false;
+                    btnTimer.disabled = false;
+                }
+            }
+        }, 1000);
     });
 
-    tryOnForm.addEventListener('submit', function (e) {
-        if (!fotoKameraInput.value) {
-            e.preventDefault();
-            alert('Klik "Ambil Foto" terlebih dahulu.');
-            return;
-        }
+    // --- 3. OUTFIT BUILDER (ATASAN & BAWAHAN + QUICK-PICK KATALOG) ---
+    const badgeJumlahItem = document.getElementById('badgeJumlahItem');
+    const teksRingkasanOutfit = document.getElementById('teksRingkasanOutfit');
 
-        const usingAiMode = hasReplicateToken && (!renderModeSelect || renderModeSelect.value === 'auto');
-        if (usingAiMode) {
-            loadingTitle.textContent = 'Merender dengan AI IDM-VTON...';
-            loadingSubtitle.textContent = 'Mohon tunggu ±15–45 detik hingga selesai.';
-            submitBtnText.textContent = 'Memproses AI...';
+    function getActiveSlots() {
+        return ['upper_body', 'lower_body'];
+    }
+
+    function syncQuickChips(slot, activeId) {
+        document.querySelectorAll(`[data-quick-slot="${slot}"]`).forEach((chip) => {
+            chip.classList.toggle('active', activeId !== '' && chip.getAttribute('data-quick-id') === String(activeId));
+        });
+    }
+
+    function updateOutfitSummary() {
+        const active = getActiveSlots();
+        const chosen = [];
+
+        active.forEach((slot) => {
+            const fileEl = document.getElementById(`uploadSlot_${slot}`);
+            const selEl = document.getElementById(`katalogSlot_${slot}`);
+            const cardEl = document.getElementById(`cardSlot_${slot}`);
+            const clearEl = document.getElementById(`clearSlot_${slot}`);
+            const iconEl = document.getElementById(`iconSlot_${slot}`);
+            const thumbEl = document.getElementById(`thumbSlot_${slot}`);
+
+            const hasFile = fileEl && fileEl.files && fileEl.files.length > 0;
+            const hasKatalog = selEl && selEl.value !== '';
+            const filled = hasFile || hasKatalog;
+
+            cardEl.classList.toggle('slot-filled', filled);
+            clearEl.classList.toggle('d-none', !filled);
+            if (iconEl && thumbEl) {
+                iconEl.classList.toggle('d-none', filled);
+                thumbEl.classList.toggle('d-none', !filled);
+            }
+            syncQuickChips(slot, hasKatalog ? selEl.value : '');
+
+            if (filled) {
+                const label = slotNames[slot] || slot;
+                let itemName = '';
+                if (hasFile) {
+                    itemName = fileEl.files[0].name;
+                } else {
+                    const opt = selEl.options[selEl.selectedIndex];
+                    itemName = opt ? (opt.getAttribute('data-nama') || opt.textContent.trim()) : '';
+                }
+                chosen.push(`${label} (${itemName})`);
+            }
+        });
+
+        badgeJumlahItem.textContent = `${chosen.length} item`;
+        badgeJumlahItem.className = chosen.length > 0 ? 'badge rounded-pill text-bg-success' : 'badge rounded-pill text-bg-secondary';
+
+        if (chosen.length === 0) {
+            teksRingkasanOutfit.textContent = 'Belum ada item dipilih. Unggah atau pilih Atasan / Bawahan di atas.';
         } else {
-            loadingTitle.textContent = 'Menyimpan Sesi Try-On...';
-            loadingSubtitle.textContent = 'Sedang menyimpan foto dan riwayat.';
-            submitBtnText.textContent = 'Menyimpan...';
+            const estMin = chosen.length * 18;
+            const estMax = chosen.length * 32;
+            teksRingkasanOutfit.textContent = `${chosen.join(' + ')} • Estimasi render AI: ~${estMin}–${estMax} detik.`;
         }
+    }
 
-        studioLoadingOverlay.classList.remove('d-none');
-        btnSubmit.disabled = true;
-        submitSpinner.classList.remove('d-none');
-        submitIcon.classList.add('d-none');
-    });
+    // Upload File per Slot
+    document.querySelectorAll('.input-slot-upload').forEach((inputEl) => {
+        const slot = inputEl.getAttribute('data-slot');
+        const selEl = document.getElementById(`katalogSlot_${slot}`);
+        const thumbEl = document.getElementById(`thumbSlot_${slot}`);
+        const dropLabel = document.getElementById(`dropLabel_${slot}`);
 
-    const compareModalEl = document.getElementById('compareModal');
-    const compareModal = compareModalEl ? new bootstrap.Modal(compareModalEl) : null;
-    document.querySelectorAll('.btn-open-compare').forEach(btn => {
-        btn.addEventListener('click', function () {
-            document.getElementById('modalBaBefore').src = btn.dataset.before;
-            document.getElementById('modalBaAfter').src = btn.dataset.after;
-            document.getElementById('compareModalLabel').textContent = btn.dataset.title || 'Perbandingan Before–After';
-            document.getElementById('compareModalSubtitle').textContent = btn.dataset.user || '';
-            document.getElementById('compareModalStatus').textContent = btn.dataset.status || '';
-            document.getElementById('compareModalNote').textContent = btn.dataset.note || '-';
-            document.getElementById('compareModalDownload').href = btn.dataset.download || '#';
-            setModalBaSplit(50);
-            if (compareModal) compareModal.show();
+        inputEl.addEventListener('change', () => {
+            if (inputEl.files && inputEl.files[0]) {
+                selEl.value = '';
+                thumbEl.src = URL.createObjectURL(inputEl.files[0]);
+                if (dropLabel) dropLabel.textContent = inputEl.files[0].name;
+            } else if (!selEl.value) {
+                if (dropLabel) dropLabel.innerHTML = `<i class="bi bi-cloud-upload me-1" style="color: var(--fc-accent);"></i>Unggah Foto ${slotNames[slot]}`;
+            }
+            updateOutfitSummary();
         });
     });
 
-    const editNoteModalEl = document.getElementById('editNoteModal');
-    const editNoteModal = editNoteModalEl ? new bootstrap.Modal(editNoteModalEl) : null;
-    document.querySelectorAll('.btn-edit-note').forEach(btn => {
-        btn.addEventListener('click', function () {
-            document.getElementById('editNoteForm').action = btn.dataset.action;
-            document.getElementById('editNoteGarmentName').textContent = btn.dataset.title || '';
-            document.getElementById('editNoteTextarea').value = btn.dataset.note || '';
-            if (editNoteModal) editNoteModal.show();
+    // Quick-Pick Chip Katalog -> Sinkron ke Select
+    document.querySelectorAll('[data-quick-slot]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            const slot = chip.getAttribute('data-quick-slot');
+            const id = chip.getAttribute('data-quick-id');
+            const selEl = document.getElementById(`katalogSlot_${slot}`);
+            if (!selEl) return;
+            selEl.value = selEl.value === id ? '' : id;
+            selEl.dispatchEvent(new Event('change'));
         });
     });
 
-    updateProfilePhotoButton();
-    updateSelectedGarment();
-    updateOverlayStyle();
-});
+    // Select Katalog per Slot
+    document.querySelectorAll('.select-slot-katalog').forEach((selEl) => {
+        const slot = selEl.getAttribute('data-slot');
+        const inputEl = document.getElementById(`uploadSlot_${slot}`);
+        const thumbEl = document.getElementById(`thumbSlot_${slot}`);
+        const dropLabel = document.getElementById(`dropLabel_${slot}`);
+
+        selEl.addEventListener('change', () => {
+            const opt = selEl.options[selEl.selectedIndex];
+            const url = opt ? opt.getAttribute('data-gambar') : '';
+            if (selEl.value && url) {
+                inputEl.value = '';
+                thumbEl.src = url;
+                if (dropLabel) dropLabel.innerHTML = `<i class="bi bi-cloud-upload me-1" style="color: var(--fc-accent);"></i>Unggah Foto ${slotNames[slot]}`;
+            } else if (selEl.value && !url) {
+                alert('Item katalog ini belum memiliki file gambar di storage.');
+                selEl.value = '';
+            }
+            updateOutfitSummary();
+        });
+
+        if (selEl.value) selEl.dispatchEvent(new Event('change'));
+    });
+
+    // Tombol Hapus Pilihan Slot
+    document.querySelectorAll('.btn-clear-slot').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const slot = btn.getAttribute('data-slot');
+            document.getElementById(`uploadSlot_${slot}`).value = '';
+            document.getElementById(`katalogSlot_${slot}`).value = '';
+            const dropLabel = document.getElementById(`dropLabel_${slot}`);
+            if (dropLabel) dropLabel.innerHTML = `<i class="bi bi-cloud-upload me-1" style="color: var(--fc-accent);"></i>Unggah Foto ${slotNames[slot]}`;
+            updateOutfitSummary();
+        });
+    });
+
+    // --- 4. VALIDASI & SUBMIT RENDER + ANIMASI PROGRESS ---
+    const btnRenderOutfit = document.getElementById('btnRenderOutfit');
+    const loadingAiBox = document.getElementById('loadingAiBox');
+    const teksLoadingAi = document.getElementById('teksLoadingAi');
+    const stepLoadingAi = document.getElementById('stepLoadingAi');
+    const timerLoadingAi = document.getElementById('timerLoadingAi');
+
+    btnRenderOutfit.addEventListener('click', () => {
+        const active = getActiveSlots();
+        const filledCount = active.filter((slot) => {
+            const f = document.getElementById(`uploadSlot_${slot}`);
+            const s = document.getElementById(`katalogSlot_${slot}`);
+            return (f && f.files && f.files.length > 0) || (s && s.value !== '');
+        }).length;
+
+        if (filledCount === 0) {
+            alert('Pilih atau unggah minimal 1 item outfit (Atasan atau Bawahan) terlebih dahulu.');
+            return;
+        }
+
+        const modeTubuh = inputModeTubuh.value;
+        if (modeTubuh === 'profil' && !punyaFotoProfil) {
+            alert('Foto badan profil Anda belum diatur. Silakan unggah di menu Profil atau gunakan tab Kamera / Upload.');
+            return;
+        }
+        if (modeTubuh === 'kamera') {
+            if (!inputFotoKamera.value) {
+                if (streamAktif && video.readyState >= 2) {
+                    tangkapFrameKamera();
+                } else {
+                    alert('Nyalakan kamera dan klik "Ambil Foto" terlebih dahulu.');
+                    return;
+                }
+            }
+        }
+        if (modeTubuh === 'upload' && (!inputTubuhUpload.files || inputTubuhUpload.files.length === 0)) {
+            alert('Pilih file foto badan pada tab "Upload" terlebih dahulu.');
+            return;
+        }
+
+        btnRenderOutfit.disabled = true;
+        teksLoadingAi.textContent = `Merender ${filledCount} item outfit pada foto Anda...`;
+        loadingAiBox.classList.remove('d-none');
+
+        const messages = [
+            'Mengunggah foto badan & pakaian ke GPU Colab...',
+            'Mendeteksi siluet & pose tubuh secara otomatis...',
+            'Menyesuaikan lipatan kain & pencahayaan CatVTON...',
+            'Menyelesaikan detail akhir & menyimpan hasil...',
+        ];
+        let elapsed = 0;
+        setInterval(() => {
+            elapsed++;
+            const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+            const secs = String(elapsed % 60).padStart(2, '0');
+            timerLoadingAi.textContent = `${mins}:${secs}`;
+            stepLoadingAi.textContent = messages[Math.min(messages.length - 1, Math.floor(elapsed / 8))];
+        }, 1000);
+
+        formTryOn.submit();
+    });
+
+    updateOutfitSummary();
 </script>
 @endsection

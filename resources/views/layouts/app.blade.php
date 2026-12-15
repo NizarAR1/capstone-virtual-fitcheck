@@ -1,173 +1,116 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Virtual FitCheck')</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>@yield('title', 'Virtual FitCheck — AI Fashion Studio')</title>
 
-    <!-- Fonts, Bootstrap 5 & Icons -->
+    {{-- Anti-flash theme initializer --}}
+    <script>
+        (function () {
+            var t = localStorage.getItem('fitcheck_theme') || 'light';
+            document.documentElement.setAttribute('data-bs-theme', t);
+        })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-
-    <style>
-        :root {
-            --vf-bg: #f6f7fb;
-            --vf-surface: #ffffff;
-            --vf-ink: #0f172a;
-            --vf-muted: #64748b;
-            --vf-accent: #4f46e5;
-            --vf-accent-hover: #4338ca;
-            --vf-accent-soft: rgba(79, 70, 229, 0.1);
-            --vf-border: rgba(15, 23, 42, 0.08);
-            --vf-radius: 1.1rem;
-            --vf-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -14px rgba(15, 23, 42, 0.1);
-        }
-
-        body {
-            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-            background-color: var(--vf-bg);
-            background-image: radial-gradient(1100px 380px at 50% -140px, rgba(79, 70, 229, 0.08), transparent);
-            background-repeat: no-repeat;
-            color: var(--vf-ink);
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        main {
-            flex: 1;
-        }
-
-        .card {
-            background-color: var(--vf-surface);
-            border: 1px solid var(--vf-border) !important;
-            border-radius: var(--vf-radius);
-            box-shadow: var(--vf-shadow) !important;
-        }
-
-        .card-header {
-            background-color: transparent;
-            border-bottom: 1px solid var(--vf-border);
-            border-top-left-radius: var(--vf-radius) !important;
-            border-top-right-radius: var(--vf-radius) !important;
-        }
-
-        .card-hover {
-            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
-        }
-
-        .card-hover:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 14px 30px -12px rgba(15, 23, 42, 0.14) !important;
-        }
-
-        .btn {
-            border-radius: 0.7rem;
-            font-weight: 600;
-            transition: all 0.16s ease;
-        }
-
-        .btn-primary {
-            background-color: var(--vf-accent);
-            border-color: var(--vf-accent);
-        }
-
-        .btn-primary:hover, .btn-primary:focus {
-            background-color: var(--vf-accent-hover);
-            border-color: var(--vf-accent-hover);
-        }
-
-        .btn-ink {
-            background-color: var(--vf-ink);
-            border-color: var(--vf-ink);
-            color: #ffffff;
-        }
-
-        .btn-ink:hover, .btn-ink:focus {
-            background-color: #1e293b;
-            border-color: #1e293b;
-            color: #ffffff;
-        }
-
-        .form-control, .form-select {
-            border-color: rgba(15, 23, 42, 0.12);
-            border-radius: 0.7rem;
-            padding-top: 0.52rem;
-            padding-bottom: 0.52rem;
-            font-size: 0.93rem;
-        }
-
-        .form-control:focus, .form-select:focus {
-            border-color: var(--vf-accent);
-            box-shadow: 0 0 0 0.22rem rgba(79, 70, 229, 0.14);
-        }
-
-        .form-range::-webkit-slider-thumb {
-            background: var(--vf-accent);
-        }
-
-        .form-range::-moz-range-thumb {
-            background: var(--vf-accent);
-        }
-
-        .form-check-input:checked {
-            background-color: var(--vf-accent);
-            border-color: var(--vf-accent);
-        }
-
-        .table thead th {
-            font-size: 0.74rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            font-weight: 700;
-            color: var(--vf-muted);
-            border-bottom-color: var(--vf-border);
-        }
-
-        .garment-thumb {
-            width: 100%;
-            height: 210px;
-            object-fit: contain;
-            background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-            padding: 1rem;
-        }
-
-        .history-thumb {
-            width: 56px;
-            height: 56px;
-            object-fit: cover;
-            border-radius: 0.65rem;
-            border: 1px solid var(--vf-border);
-            background: #f8fafc;
-        }
-
-        .text-accent {
-            color: var(--vf-accent) !important;
-        }
-
-        .bg-accent-soft {
-            background-color: var(--vf-accent-soft) !important;
-            color: var(--vf-accent) !important;
-        }
-    </style>
-    @stack('styles')
+    <link href="{{ asset('css/fitcheck-modern.css') }}" rel="stylesheet">
 </head>
-<body>
+<body class="d-flex flex-column min-vh-100 @auth has-mobile-dock @endauth">
+
     @include('partials.navbar')
 
-    <main class="container py-4 py-lg-5">
-        @include('partials.alert')
+    <main class="container py-3 py-lg-4 flex-grow-1">
+        @if (session('sukses'))
+            @include('partials.alert', ['pesan' => session('sukses')])
+        @endif
+
+        @if (session('warning'))
+            <div class="alert alert-warning alert-dismissible fade show border-0 shadow-sm rounded-4 d-flex align-items-center gap-2 fc-animate" role="alert">
+                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                <div><strong>Perhatian:</strong> {{ session('warning') }}</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="alert alert-danger border-0 shadow-sm rounded-4 fc-animate" role="alert">
+                <div class="d-flex align-items-center gap-2 fw-bold mb-1">
+                    <i class="bi bi-x-circle-fill"></i>
+                    <span>Periksa kembali input Anda:</span>
+                </div>
+                <ul class="mb-0 ps-4 small">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         @yield('content')
     </main>
 
     @include('partials.footer')
 
+    {{-- Global Modal: Perbandingan Interaktif Before–After --}}
+    <div class="modal fade" id="fcGlobalBaModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 rounded-4 overflow-hidden shadow-lg">
+                <div class="modal-header border-bottom">
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0" id="fcModalBaTitle">Perbandingan Before–After</h6>
+                        <div class="small fc-muted" id="fcModalBaSub"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="fc-ba-wrap mx-auto" id="fcModalBaWrap" style="max-width: 460px;">
+                        <img id="fcModalBaBefore" class="fc-ba-img" alt="Foto Sebelum">
+                        <div class="fc-ba-after-layer">
+                            <img id="fcModalBaAfter" class="fc-ba-img" alt="Hasil Render AI">
+                        </div>
+                        <div class="fc-ba-line">
+                            <div class="fc-ba-knob"><i class="bi bi-arrows-expand-vertical" style="transform: rotate(90deg);"></i></div>
+                        </div>
+                        <span class="fc-ba-pill fc-ba-pill-left">Before</span>
+                        <span class="fc-ba-pill fc-ba-pill-right">Hasil AI</span>
+                    </div>
+                    <div class="mx-auto mt-3" style="max-width: 460px;">
+                        <input type="range" class="form-range fc-ba-range" min="0" max="100" value="50" aria-label="Geser perbandingan">
+                        <div class="text-center small fc-muted">Geser kiri atau kanan untuk membandingkan foto asli dengan hasil render AI.</div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-sm btn-fc-soft px-3" data-bs-dismiss="modal">Tutup</button>
+                    <a id="fcModalBaDownload" href="#" download class="btn btn-sm btn-fc-primary px-3">
+                        <i class="bi bi-download me-1"></i>Unduh Hasil AI
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Global Modal: Image Zoom Lightbox --}}
+    <div class="modal fade" id="fcGlobalImgModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 rounded-4 overflow-hidden shadow-lg">
+                <div class="modal-header border-bottom py-2 px-3">
+                    <span class="fw-bold small" id="fcZoomImgTitle">Pratinjau Gambar</span>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body p-2 text-center" style="background: #0d111a;">
+                    <img id="fcZoomImgEl" src="" alt="Zoom" class="img-fluid rounded-3" style="max-height: 76vh; object-fit: contain;">
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ asset('js/fitcheck-ui.js') }}"></script>
     @yield('scripts')
 </body>
 </html>

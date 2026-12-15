@@ -14,6 +14,21 @@ return [
     |
     */
 
+    'vton' => [
+        'gradio_url' => env('VTON_GRADIO_URL'),
+        'api_name' => env('VTON_GRADIO_API_NAME', 'tryon'),
+        'steps' => (int) env('VTON_GRADIO_STEPS', 45),
+        'guidance_scale' => (float) env('VTON_GRADIO_GUIDANCE_SCALE', 3.0),
+    ],
+
+    'huggingface' => [
+        'token' => env('HF_TOKEN'),
+    ],
+
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
@@ -33,10 +48,6 @@ return [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
-    ],
-
-    'replicate' => [
-        'token' => env('REPLICATE_API_TOKEN'),
     ],
 
 ];

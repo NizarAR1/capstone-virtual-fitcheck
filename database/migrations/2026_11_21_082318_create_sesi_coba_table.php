@@ -8,20 +8,20 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('pakaian', function (Blueprint $table) {
+        Schema::create('sesi_coba', function (Blueprint $table) {
             $table->id();
             $table->foreignId('pengguna_id')->constrained('pengguna')->cascadeOnDelete();
-            $table->string('nama_baju');
-            $table->string('sumber_marketplace');
-            $table->string('link_produk')->nullable();
-            $table->string('gambar_baju');
-            $table->integer('harga')->default(0);
+            $table->foreignId('pakaian_id')->constrained('pakaian')->cascadeOnDelete();
+            $table->string('foto_kamera');
+            $table->string('hasil_ai')->nullable();
+            $table->string('status')->default('menunggu');
+            $table->text('catatan_kecocokan')->nullable();
             $table->timestamps();
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('pakaian');
+        Schema::dropIfExists('sesi_coba');
     }
 };

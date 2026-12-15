@@ -1,5 +1,7 @@
 # Virtual FitCheck https://colab.research.google.com/drive/1qC_LfyEQHNoFv07kAYZ-85MjP4HdaxOn?usp=sharing
 
+https://7316184e940640eced.gradio.live
+
 Virtual FitCheck adalah aplikasi web untuk mengelola katalog pakaian dan mencoba pakaian secara virtual melalui kamera browser. Proyek ini dibuat sebagai Capstone Mata Kuliah Pemrograman Berbasis Platform.
 
 ## Fitur

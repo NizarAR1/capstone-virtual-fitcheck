@@ -8,14 +8,30 @@ class Pakaian extends Model
 {
     protected $table = 'pakaian';
 
+    public const JENIS_LABELS = [
+        'upper_body' => 'Atasan (Baju/Jaket)',
+        'lower_body' => 'Bawahan (Celana/Rok)',
+        'dresses' => 'Terusan (Dress/Gamis)',
+        'shoes' => 'Sepatu / Alas Kaki',
+        'hat' => 'Topi / Headwear',
+        'glasses' => 'Kacamata',
+        'accessory' => 'Tas / Aksesoris Lain',
+    ];
+
     protected $fillable = [
         'pengguna_id',
         'nama_baju',
+        'jenis_item',
         'sumber_marketplace',
         'link_produk',
         'gambar_baju',
         'harga',
     ];
+
+    public function getLabelJenisAttribute(): string
+    {
+        return self::JENIS_LABELS[$this->jenis_item ?? 'upper_body'] ?? 'Atasan (Baju/Jaket)';
+    }
 
     public function pengguna()
     {

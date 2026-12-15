@@ -11,20 +11,19 @@
     <a href="/pengguna" class="btn btn-outline-secondary">Kembali</a>
 </div>
 
-<div class="card shadow-sm">
-    <div class="card-header bg-white fw-bold">Riwayat Sesi Coba Baju</div>
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white fw-bold">Riwayat Sesi Virtual Try-On</div>
     <div class="card-body">
         @if (count($pengguna->sesiCoba) === 0)
-            <p class="text-danger mb-0">Data tidak ditemukan. Pengguna ini belum memiliki riwayat coba baju.</p>
+            <p class="text-muted mb-0">Pengguna ini belum memiliki riwayat coba outfit.</p>
         @else
             <div class="table-responsive">
                 <table class="table table-bordered align-middle mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>No</th>
-                            <th>Baju Dicoba</th>
-                            <th>Kategori</th>
-                            <th>Marketplace</th>
+                            <th>Item Outfit Dicoba</th>
+                            <th>Foto Awal</th>
                             <th>Hasil Try-On</th>
                             <th>Status</th>
                             <th>Catatan</th>
@@ -34,18 +33,31 @@
                         @foreach ($pengguna->sesiCoba as $sesi)
                             <tr>
                                 <td>{{ $loop->iteration }}</td>
-                                <td>{{ $sesi->pakaian->nama_baju }}</td>
                                 <td>
-                                    @forelse ($sesi->pakaian->kategori as $kat)
-                                        <span class="badge bg-info text-dark">{{ $kat->nama_kategori }}</span>
-                                    @empty
-                                        <span class="text-muted">-</span>
-                                    @endforelse
+                                    @if (!empty($sesi->daftar_item) && is_array($sesi->daftar_item))
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach ($sesi->daftar_item as $it)
+                                                <span class="badge bg-info-subtle text-info-emphasis border">
+                                                    {{ $it['label'] ?? $it['slot'] ?? 'Item' }}: {{ $it['nama'] ?? '-' }}
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        {{ $sesi->pakaian?->nama_baju ?? '-' }}
+                                    @endif
                                 </td>
-                                <td>{{ $sesi->pakaian->sumber_marketplace }}</td>
+                                <td>
+                                    @if ($sesi->foto_kamera && str_contains($sesi->foto_kamera, '/'))
+                                        <img src="{{ asset('storage/' . $sesi->foto_kamera) }}" alt="Foto Awal" style="height: 80px; border-radius: 6px;">
+                                    @else
+                                        <span class="text-muted small">-</span>
+                                    @endif
+                                </td>
                                 <td>
                                     @if ($sesi->hasil_ai && str_contains($sesi->hasil_ai, '/'))
-                                        <img src="{{ asset('storage/' . $sesi->hasil_ai) }}" alt="Hasil Try-On" style="height: 80px; border-radius: 6px;">
+                                        <a href="{{ asset('storage/' . $sesi->hasil_ai) }}" target="_blank">
+                                            <img src="{{ asset('storage/' . $sesi->hasil_ai) }}" alt="Hasil Try-On" style="height: 80px; border-radius: 6px;">
+                                        </a>
                                     @else
                                         <span class="text-muted small">{{ $sesi->hasil_ai ?? '-' }}</span>
                                     @endif

@@ -11,11 +11,19 @@ class SesiCoba extends Model
     protected $fillable = [
         'pengguna_id',
         'pakaian_id',
+        'daftar_item',
         'foto_kamera',
         'hasil_ai',
         'status',
         'catatan_kecocokan',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'daftar_item' => 'array',
+        ];
+    }
 
     public function pengguna()
     {

@@ -7,137 +7,223 @@ use App\Models\Pengguna;
 use App\Models\SesiCoba;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
 class SesiCobaController extends Controller
 {
+    private const ALL_SLOTS = [
+        'upper_body',
+        'lower_body',
+        'dresses',
+        'shoes',
+        'hat',
+        'glasses',
+        'accessory',
+    ];
+
     public function index()
     {
-        $sesiList = SesiCoba::with(['pengguna', 'pakaian.kategori'])
-            ->orderByDesc('created_at')
-            ->get();
+        /** @var Pengguna $penggunaAktif */
+        $penggunaAktif = Auth::user();
 
-        $penggunaList = Pengguna::orderBy('nama')->get();
+        $sesiQuery = SesiCoba::with(['pengguna', 'pakaian.kategori'])
+            ->orderByDesc('created_at');
+
+        if ($penggunaAktif->role !== 'admin') {
+            $sesiQuery->where('pengguna_id', $penggunaAktif->id);
+        }
+
+        $sesiList = $sesiQuery->get();
         $pakaianList = Pakaian::with('kategori')->orderByDesc('created_at')->get();
         $hasilTerbaru = $sesiList->first();
-
         $vtonGradioUrl = $this->ambilGradioUrl();
+        $jenisLabels = Pakaian::JENIS_LABELS;
 
         return view('sesi_coba.index', compact(
+            'penggunaAktif',
             'sesiList',
-            'penggunaList',
             'pakaianList',
             'hasilTerbaru',
-            'vtonGradioUrl'
+            'vtonGradioUrl',
+            'jenisLabels'
         ));
     }
 
     public function store(Request $request)
     {
-        set_time_limit(240);
+        set_time_limit(420);
 
-        $request->validate([
-            'pengguna_id' => 'required|exists:pengguna,id',
-            'pakaian_id' => 'nullable|exists:pakaian,id',
-            'gambar_baju_upload' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120',
-            'nama_baju_baru' => 'nullable|string|max:150',
-            'kategori_vton' => 'required|in:upper_body,lower_body,dresses',
-            'mode_input' => 'required|in:kamera,upload',
+        /** @var Pengguna $pengguna */
+        $pengguna = Auth::user();
+
+        $rules = [
+            'mode_tubuh' => 'required|in:profil,kamera,upload',
+            'mode_pakaian' => 'required|in:pisah,terusan',
             'foto_kamera_base64' => 'nullable|string',
             'foto_tubuh_upload' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
+            'simpan_ke_profil' => 'nullable|boolean',
+            'deskripsi_aksesoris' => 'nullable|string|max:120',
             'catatan_kecocokan' => 'nullable|string|max:500',
-        ]);
+        ];
 
-        // 0. Pastikan URL server Gradio AI sudah dikonfigurasi sebelum menyimpan file
+        foreach (self::ALL_SLOTS as $slot) {
+            $rules["items.{$slot}.upload"] = 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120';
+            $rules["items.{$slot}.pakaian_id"] = 'nullable|exists:pakaian,id';
+            $rules["items.{$slot}.nama"] = 'nullable|string|max:150';
+        }
+
+        $request->validate($rules);
+
+        // 0. Pastikan server AI Gradio sudah dikonfigurasi
         $gradioUrl = $this->ambilGradioUrl();
         if (empty($gradioUrl)) {
             return back()
                 ->withErrors([
                     'ai' => 'VTON_GRADIO_URL belum diisi di file .env. Jalankan notebook colab_vton_server.ipynb di Google Colab, salin link https://xxxx.gradio.live ke .env, lalu jalankan php artisan config:clear.',
                 ])
-                ->withInput();
+                ->withInput($request->except('foto_kamera_base64'));
         }
 
-        // 1. Ambil atau simpan gambar baju (tanpa perlu hapus background manual)
-        if ($request->hasFile('gambar_baju_upload')) {
-            $pathBaju = $request->file('gambar_baju_upload')->store('baju', 'public');
-            $namaBaju = $request->filled('nama_baju_baru')
-                ? trim($request->nama_baju_baru)
-                : pathinfo($request->file('gambar_baju_upload')->getClientOriginalName(), PATHINFO_FILENAME);
+        // 1. Kumpulkan semua item outfit yang di-upload atau dipilih dari katalog
+        $activeSlots = $request->mode_pakaian === 'terusan'
+            ? ['dresses', 'shoes', 'hat', 'glasses', 'accessory']
+            : ['upper_body', 'lower_body', 'shoes', 'hat', 'glasses', 'accessory'];
 
-            $pakaian = Pakaian::create([
-                'pengguna_id' => $request->pengguna_id,
-                'nama_baju' => $namaBaju ?: 'Baju Studio',
-                'sumber_marketplace' => 'Upload Studio',
-                'gambar_baju' => $pathBaju,
-                'harga' => 0,
-            ]);
-        } elseif ($request->filled('pakaian_id')) {
-            $pakaian = Pakaian::findOrFail($request->pakaian_id);
-        } else {
-            return back()
-                ->withErrors(['baju' => 'Unggah gambar baju atau pilih baju dari katalog terlebih dahulu.'])
-                ->withInput();
-        }
+        $selectedItems = [];
+        $daftarItemMeta = [];
 
-        if (empty($pakaian->gambar_baju) || !Storage::disk('public')->exists($pakaian->gambar_baju)) {
-            return back()
-                ->withErrors(['baju' => 'File gambar baju yang dipilih tidak ditemukan di storage. Silakan upload ulang gambar baju.'])
-                ->withInput();
-        }
+        foreach ($activeSlots as $slot) {
+            $pakaian = null;
 
-        // 2. Ambil foto tubuh asli (Mode Kamera Live ATAU Mode Upload Foto Tubuh)
-        if ($request->mode_input === 'kamera') {
-            if (!$request->filled('foto_kamera_base64')) {
-                return back()
-                    ->withErrors(['tubuh' => 'Kamera belum aktif atau gagal menangkap foto tubuh.'])
-                    ->withInput();
+            if ($request->hasFile("items.{$slot}.upload")) {
+                $file = $request->file("items.{$slot}.upload");
+                $pathItem = $file->store('baju', 'public');
+                $namaInput = trim((string) $request->input("items.{$slot}.nama", ''));
+                $namaDefault = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+
+                $pakaian = Pakaian::create([
+                    'pengguna_id' => $pengguna->id,
+                    'nama_baju' => $namaInput !== '' ? $namaInput : ($namaDefault ?: (Pakaian::JENIS_LABELS[$slot] ?? 'Item')),
+                    'jenis_item' => $slot,
+                    'sumber_marketplace' => 'Upload Studio',
+                    'gambar_baju' => $pathItem,
+                    'harga' => 0,
+                ]);
+            } elseif ($request->filled("items.{$slot}.pakaian_id")) {
+                $pakaian = Pakaian::findOrFail($request->input("items.{$slot}.pakaian_id"));
+                if (empty($pakaian->gambar_baju) || !Storage::disk('public')->exists($pakaian->gambar_baju)) {
+                    return back()
+                        ->withErrors(['items' => 'Gambar katalog untuk slot ' . (Pakaian::JENIS_LABELS[$slot] ?? $slot) . ' tidak ditemukan di storage.'])
+                        ->withInput($request->except('foto_kamera_base64'));
+                }
             }
 
+            if ($pakaian !== null) {
+                $selectedItems[$slot] = $pakaian;
+                $daftarItemMeta[] = [
+                    'slot' => $slot,
+                    'label' => Pakaian::JENIS_LABELS[$slot] ?? $slot,
+                    'pakaian_id' => $pakaian->id,
+                    'nama' => $pakaian->nama_baju,
+                    'gambar' => $pakaian->gambar_baju,
+                ];
+            }
+        }
+
+        if (empty($selectedItems)) {
+            return back()
+                ->withErrors(['items' => 'Pilih atau unggah minimal 1 item (baju, celana, terusan, sepatu, topi, kacamata, atau aksesoris) terlebih dahulu.'])
+                ->withInput($request->except('foto_kamera_base64'));
+        }
+
+        // 2. Resolusi foto tubuh (Default: Foto Profil Pengguna, atau Kamera Live, atau Upload Sementara)
+        $pathTubuh = null;
+        $isTempTubuh = false;
+
+        if ($request->mode_tubuh === 'profil') {
+            if (empty($pengguna->foto_tubuh) || !Storage::disk('public')->exists($pengguna->foto_tubuh)) {
+                return back()
+                    ->withErrors(['tubuh' => 'Anda belum memiliki foto badan utama di profil. Unggah di menu Profil atau gunakan mode Kamera/Upload.'])
+                    ->withInput($request->except('foto_kamera_base64'));
+            }
+            $pathTubuh = $pengguna->foto_tubuh;
+        } elseif ($request->mode_tubuh === 'kamera') {
+            if (!$request->filled('foto_kamera_base64')) {
+                return back()
+                    ->withErrors(['tubuh' => 'Kamera belum aktif atau gagal menangkap foto badan.'])
+                    ->withInput($request->except('foto_kamera_base64'));
+            }
             $pathTubuh = $this->simpanGambarBase64($request->foto_kamera_base64, 'kamera', 'vf_cam_');
             if ($pathTubuh === null) {
                 return back()
                     ->withErrors(['tubuh' => 'Format foto hasil jepretan kamera tidak valid.'])
-                    ->withInput();
+                    ->withInput($request->except('foto_kamera_base64'));
             }
+            $isTempTubuh = true;
         } else {
             if (!$request->hasFile('foto_tubuh_upload')) {
                 return back()
-                    ->withErrors(['tubuh' => 'Pilih file foto tubuh yang ingin dicoba terlebih dahulu.'])
-                    ->withInput();
+                    ->withErrors(['tubuh' => 'Pilih file foto badan terlebih dahulu.'])
+                    ->withInput($request->except('foto_kamera_base64'));
             }
-
             $pathTubuh = $request->file('foto_tubuh_upload')->store('kamera', 'public');
+            $isTempTubuh = true;
         }
 
-        // 3. Kirim foto tubuh asli + foto baju ke endpoint Gradio AI kustom (CatVTON di Google Colab)
-        [$pathHasil, $errorPesan] = $this->renderViaGradioKustom(
+        // Opsional: jadikan foto kamera/upload sebagai foto profil utama pengguna
+        if ($isTempTubuh && $request->boolean('simpan_ke_profil')) {
+            $ext = pathinfo($pathTubuh, PATHINFO_EXTENSION) ?: 'jpg';
+            $profilPath = 'profil_tubuh/body_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            Storage::disk('public')->copy($pathTubuh, $profilPath);
+
+            if ($pengguna->foto_tubuh && str_contains($pengguna->foto_tubuh, '/') && $pengguna->foto_tubuh !== $pathTubuh) {
+                Storage::disk('public')->delete($pengguna->foto_tubuh);
+            }
+            $pengguna->update(['foto_tubuh' => $profilPath]);
+        }
+
+        // 3. Kirim foto tubuh + seluruh item terpilih ke Colab Gradio AI (CatVTON + SD1.5 IP-Adapter)
+        $accessoryDesc = trim((string) $request->input('deskripsi_aksesoris', ''));
+        if ($accessoryDesc === '' && isset($selectedItems['accessory'])) {
+            $accessoryDesc = $selectedItems['accessory']->nama_baju;
+        }
+
+        [$pathHasil, $errorPesan] = $this->renderOutfitViaGradio(
             $gradioUrl,
             $pathTubuh,
-            $pakaian->gambar_baju,
-            $request->kategori_vton
+            $selectedItems,
+            $accessoryDesc ?: 'fashion bag accessory'
         );
 
         if ($errorPesan !== null || $pathHasil === null) {
-            Storage::disk('public')->delete($pathTubuh);
+            if ($isTempTubuh) {
+                Storage::disk('public')->delete($pathTubuh);
+            }
 
             return back()
                 ->withErrors(['ai' => $errorPesan ?: 'Gagal menerima gambar hasil render AI dari server Gradio.'])
-                ->withInput();
+                ->withInput($request->except('foto_kamera_base64'));
         }
 
-        // 4. Simpan riwayat sesi try-on ke database
+        // 4. Simpan riwayat sesi try-on (menyimpan seluruh daftar item gabungan di kolom JSON `daftar_item`)
         SesiCoba::create([
-            'pengguna_id' => $request->pengguna_id,
-            'pakaian_id' => $pakaian->id,
+            'pengguna_id' => $pengguna->id,
+            'pakaian_id' => $daftarItemMeta[0]['pakaian_id'],
+            'daftar_item' => $daftarItemMeta,
             'foto_kamera' => $pathTubuh,
             'hasil_ai' => $pathHasil,
             'status' => 'selesai',
             'catatan_kecocokan' => $request->catatan_kecocokan,
         ]);
 
-        return redirect('/sesi-coba')->with('sukses', 'Render AI selesai! Pakaian telah terpasang secara realistis pada foto tubuh.');
+        $jumlahItem = count($daftarItemMeta);
+
+        return redirect('/sesi-coba')->with(
+            'sukses',
+            "Render AI selesai! {$jumlahItem} item outfit berhasil digabungkan secara realistis pada foto tubuh Anda."
+        );
     }
 
     private function ambilGradioUrl(): string
@@ -147,64 +233,66 @@ class SesiCobaController extends Controller
         return rtrim($url, '/');
     }
 
-    private function renderViaGradioKustom(
+    private function renderOutfitViaGradio(
         string $baseUrl,
         string $pathTubuh,
-        string $pathBaju,
-        string $kategoriVton
+        array $selectedItems,
+        string $accessoryDesc
     ): array {
-        $apiName = trim((string) (config('services.vton.api_name') ?: env('VTON_GRADIO_API_NAME', 'tryon')), '/');
         $steps = max(15, min(60, (int) (config('services.vton.steps') ?: env('VTON_GRADIO_STEPS', 45))));
         $guidanceScale = max(1.0, min(7.5, (float) (config('services.vton.guidance_scale') ?: env('VTON_GRADIO_GUIDANCE_SCALE', 3.0))));
 
-        $clothTypeMap = [
-            'upper_body' => 'upper',
-            'lower_body' => 'lower',
-            'dresses' => 'overall',
-        ];
-        $clothType = $clothTypeMap[$kategoriVton] ?? 'upper';
-
         try {
-            $personBinary = $this->buatJpegTeroptimasi($pathTubuh);
-            $clothBinary = $this->buatJpegTeroptimasi($pathBaju);
-
             $prefix = $this->deteksiPrefixGradio($baseUrl);
 
+            $personBinary = $this->buatJpegTeroptimasi($pathTubuh);
             $personServerPath = $this->uploadKeGradio($baseUrl, $prefix, $personBinary, 'person.jpg');
-            $clothServerPath = $this->uploadKeGradio($baseUrl, $prefix, $clothBinary, 'cloth.jpg');
+            $personFile = $this->buatGradioFileData($personServerPath, 'person.jpg', strlen($personBinary));
 
-            $personFile = [
-                'path' => $personServerPath,
-                'orig_name' => 'person.jpg',
-                'size' => strlen($personBinary),
-                'mime_type' => 'image/jpeg',
-                'meta' => ['_type' => 'gradio.FileData'],
-            ];
+            $slotFiles = [];
+            foreach (self::ALL_SLOTS as $slot) {
+                if (isset($selectedItems[$slot])) {
+                    $bin = $this->buatJpegTeroptimasi($selectedItems[$slot]->gambar_baju);
+                    $serverPath = $this->uploadKeGradio($baseUrl, $prefix, $bin, "{$slot}.jpg");
+                    $slotFiles[$slot] = $this->buatGradioFileData($serverPath, "{$slot}.jpg", strlen($bin));
+                } else {
+                    $slotFiles[$slot] = null;
+                }
+            }
 
-            $clothFile = [
-                'path' => $clothServerPath,
-                'orig_name' => 'cloth.jpg',
-                'size' => strlen($clothBinary),
-                'mime_type' => 'image/jpeg',
-                'meta' => ['_type' => 'gradio.FileData'],
-            ];
-
-            // Urutan parameter 100% cocok dengan endpoint `api_name="tryon"` di colab_vton_server.ipynb:
-            // [person_image, cloth_image, cloth_type, num_inference_steps, guidance_scale]
+            // Urutan parameter 100% cocok dengan endpoint `api_name="tryon_outfit"` di colab_vton_server.ipynb:
+            // [person, upper, lower, dress, shoes, hat, glasses, accessory, accessory_desc, steps, guidance_scale]
             $payload = [
                 'data' => [
                     $personFile,
-                    $clothFile,
-                    $clothType,
+                    $slotFiles['upper_body'],
+                    $slotFiles['lower_body'],
+                    $slotFiles['dresses'],
+                    $slotFiles['shoes'],
+                    $slotFiles['hat'],
+                    $slotFiles['glasses'],
+                    $slotFiles['accessory'],
+                    $accessoryDesc,
                     $steps,
                     $guidanceScale,
                 ],
             ];
 
-            return $this->eksekusiGradioCall($baseUrl, $prefix, $apiName, $payload);
+            return $this->eksekusiGradioCall($baseUrl, $prefix, 'tryon_outfit', $payload);
         } catch (\Throwable $e) {
             return [null, 'Koneksi ke server AI Gradio bermasalah: ' . $e->getMessage()];
         }
+    }
+
+    private function buatGradioFileData(string $serverPath, string $origName, int $size): array
+    {
+        return [
+            'path' => $serverPath,
+            'orig_name' => $origName,
+            'size' => $size,
+            'mime_type' => 'image/jpeg',
+            'meta' => ['_type' => 'gradio.FileData'],
+        ];
     }
 
     private function deteksiPrefixGradio(string $baseUrl): string
@@ -234,7 +322,7 @@ class SesiCobaController extends Controller
             ->post($url);
 
         if (!$res->successful()) {
-            throw new \RuntimeException('Gagal mengunggah gambar ke server Gradio (HTTP ' . $res->status() . ').');
+            throw new \RuntimeException("Gagal mengunggah {$fileName} ke server Gradio (HTTP {$res->status()}).");
         }
 
         $paths = $res->json();
@@ -250,6 +338,10 @@ class SesiCobaController extends Controller
         $callUrl = "{$baseUrl}{$prefix}/call/{$apiName}";
         $callRes = $this->buatHttpClient($callUrl, [], 60)->post($callUrl, $payload);
 
+        if ($callRes->status() === 404) {
+            return [null, "Endpoint /call/{$apiName} belum ditemukan di server Colab Anda. Jalankan ulang notebook colab_vton_server.ipynb versi terbaru (Multi-Item Outfit) di Google Colab, lalu perbarui VTON_GRADIO_URL di .env."];
+        }
+
         if (!$callRes->successful()) {
             return [null, "Gagal memulai render di endpoint /call/{$apiName} (HTTP {$callRes->status()}): " . substr($callRes->body(), 0, 200)];
         }
@@ -260,7 +352,7 @@ class SesiCobaController extends Controller
         }
 
         $sseUrl = "{$baseUrl}{$prefix}/call/{$apiName}/{$eventId}";
-        $sseRes = $this->buatHttpClient($sseUrl, [], 180)->get($sseUrl);
+        $sseRes = $this->buatHttpClient($sseUrl, [], 360)->get($sseUrl);
 
         if (!$sseRes->successful()) {
             return [null, 'Gagal membaca hasil stream Gradio (HTTP ' . $sseRes->status() . ').'];
@@ -306,7 +398,7 @@ class SesiCobaController extends Controller
                     } else {
                         $cleaned = trim($raw, '"');
                         $lastError = ($cleaned === '' || strtolower($cleaned) === 'null')
-                            ? 'Server CatVTON di Google Colab gagal memproses gambar (cek log output sel Colab).'
+                            ? 'Server AI di Google Colab gagal memproses gambar (cek log output sel Colab).'
                             : $cleaned;
                     }
                 }
@@ -321,7 +413,6 @@ class SesiCobaController extends Controller
                         }
 
                         if (is_array($item)) {
-                            // Prioritaskan path via baseUrl publik agar tidak terjebak URL internal 127.0.0.1 dari tunnel Gradio
                             if (!empty($item['path'])) {
                                 return ["{$baseUrl}{$prefix}/file=" . ltrim((string) $item['path'], ' '), null];
                             }
@@ -398,7 +489,6 @@ class SesiCobaController extends Controller
         if (function_exists('imagecreatefromstring')) {
             $img = @imagecreatefromstring($binary);
             if ($img !== false) {
-                // Perbaiki orientasi EXIF otomatis jika foto diambil dari kamera HP
                 if (function_exists('exif_read_data')) {
                     $fullPath = Storage::disk('public')->path($relativePath);
                     $exif = @exif_read_data($fullPath);
@@ -422,14 +512,12 @@ class SesiCobaController extends Controller
                     $nh = max(1, (int) round($h * $scale));
                     $resized = imagecreatetruecolor($nw, $nh);
 
-                    // Isi latar putih bila sumber PNG transparan agar tidak jadi hitam saat disimpan JPEG
                     $white = imagecolorallocate($resized, 255, 255, 255);
                     imagefill($resized, 0, 0, $white);
                     imagecopyresampled($resized, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
                     imagedestroy($img);
                     $img = $resized;
                 } else {
-                    // Pastikan background putih jika PNG transparan tidak berubah jadi hitam
                     $flat = imagecreatetruecolor($w, $h);
                     $white = imagecolorallocate($flat, 255, 255, 255);
                     imagefill($flat, 0, 0, $white);

@@ -14,6 +14,21 @@ return [
     |
     */
 
+    'vton' => [
+        'gradio_url' => env('VTON_GRADIO_URL'),
+        'api_name' => env('VTON_GRADIO_API_NAME', 'tryon'),
+        'steps' => (int) env('VTON_GRADIO_STEPS', 45),
+        'guidance_scale' => (float) env('VTON_GRADIO_GUIDANCE_SCALE', 3.0),
+    ],
+
+    'huggingface' => [
+        'token' => env('HF_TOKEN'),
+    ],
+
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
